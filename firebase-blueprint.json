@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "LedgerAccount": {
+      "title": "LedgerAccount",
+      "description": "A user-owned cash wallet or bank account with an opening balance.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the cash wallet or bank account (1 to 40 chars)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["cash", "bank"],
+          "description": "Account type: cash or bank."
+        },
+        "opening": {
+          "type": "number",
+          "description": "Opening balance recorded when the account was created."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["userId", "name", "kind", "opening", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "A personal ledger transaction: expense, income, transfer, or udhaar entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["expense", "income", "transfer", "lent", "borrowed", "got_back", "paid_back"],
+          "description": "Transaction type determining balance and udhaar effects."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive transaction amount."
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Primary source or destination account document ID."
+        },
+        "toAccountId": {
+          "type": "string",
+          "description": "Destination account document ID (required for transfers, omitted otherwise)."
+        },
+        "person": {
+          "type": "string",
+          "description": "Counterparty name for udhaar entries (omitted otherwise)."
+        },
+        "personPhone": {
+          "type": "string",
+          "description": "Optional counterparty phone number for udhaar entries (omitted when blank)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category label for income or expense entries (omitted otherwise)."
+        },
+        "date": {
+          "type": "string",
+          "description": "Transaction date formatted as YYYY-MM-DD."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note up to 120 characters (omitted when blank)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["userId", "type", "amount", "accountId", "date", "createdAt", "updatedAt"]
+    },
+    "LedgerContact": {
+      "title": "LedgerContact",
+      "description": "A saved udhaar contact with display name and optional phone number.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Contact display name (1 to 80 chars)."
+        },
+        "nameKey": {
+          "type": "string",
+          "description": "Lowercased trimmed contact name used to match udhaar entries."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number (1 to 25 chars, omitted when blank)."
+        },
+        "address": {
+          "type": "string",
+          "description": "Optional contact address (1 to 120 chars, omitted when blank)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "supplier", "other"],
+          "description": "Optional contact group tag (customer, supplier, or other; defaults to customer)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["userId", "name", "nameKey", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user ledger preferences including display currency.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["SAR", "AED", "PKR", "INR", "USD", "GBP", "EUR"],
+          "description": "Preferred ISO currency code."
+        },
+        "primaryAccountId": {
+          "type": "string",
+          "description": "Optional default/primary account document ID used for new entries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["userId", "currency", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/LedgerAccount" },
+      "description": "Cash and bank accounts belonging to the authenticated user."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Income, expense, transfer, and udhaar entries belonging to the authenticated user."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/LedgerContact" },
+      "description": "Saved udhaar contacts with optional phone numbers belonging to the authenticated user."
+    },
+    "/users/{userId}/settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User preference document (document ID: preferences)."
+    }
+  }
+}

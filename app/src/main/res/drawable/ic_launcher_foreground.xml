@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft outer ledger pocket card -->
+    <path
+        android:fillColor="#FFE9F6F0"
+        android:pathData="M30,28 L74,28 C78.4,28 82,31.6 82,36 L82,42 L34,42 C31.8,42 30,40.2 30,38 L30,28 Z" />
+    <!-- Main bold wallet body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,38 C24,33.6 27.6,30 32,30 L74,30 C78.4,30 82,33.6 82,38 L82,72 C82,76.4 78.4,80 74,80 L32,80 C27.6,80 24,76.4 24,72 Z" />
+    <!-- Top inner fold strip -->
+    <path
+        android:fillColor="#FF0B6E5A"
+        android:pathData="M32,38 L74,38 L74,43 L32,43 Z" />
+    <!-- Ledger entry lines -->
+    <path
+        android:fillColor="#FF9FC4B7"
+        android:pathData="M32,51 L54,51 L54,55.5 L32,55.5 Z" />
+    <path
+        android:fillColor="#FF9FC4B7"
+        android:pathData="M32,61 L48,61 L48,65.5 L32,65.5 Z" />
+    <path
+        android:fillColor="#FFD7DFDA"
+        android:pathData="M32,70 L56,70 L56,73.5 L32,73.5 Z" />
+    <!-- Bold clasp tab with coin dot -->
+    <path
+        android:fillColor="#FF0A3B32"
+        android:pathData="M60,51 L84,51 C85.7,51 87,52.3 87,54 L87,68 C87,69.7 85.7,71 84,71 L60,71 C56.7,71 54,68.3 54,65 L54,57 C54,53.7 56.7,51 60,51 Z" />
+    <path
+        android:fillColor="#FF4DC48A"
+        android:pathData="M65,56.5 A4.5,4.5 0 1,1 64.99,56.5 Z" />
+</vector>

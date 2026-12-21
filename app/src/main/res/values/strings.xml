@@ -1,0 +1,147 @@
+<resources>
+    <string name="app_name">Hisaab Kitaab</string>
+    <string name="subtitle_synced">Synced to your account</string>
+    <string name="subtitle_personal">Personal ledger</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_entries">Entries</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="nav_udhaar">Udhaar</string>
+
+    <string name="action_add_entry">Add entry</string>
+    <string name="action_add_cash">Add cash</string>
+    <string name="action_add_bank">Add bank account</string>
+    <string name="action_see_all_entries">See all entries</string>
+    <string name="action_save_entry">Save entry</string>
+    <string name="action_save_account">Save changes</string>
+    <string name="action_create_account">Add account</string>
+    <string name="action_delete_entry">Delete entry</string>
+    <string name="action_delete_account">Delete account</string>
+    <string name="action_tap_again_delete">Tap again to delete</string>
+    <string name="action_close">Close</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_got_back">Got money back</string>
+    <string name="action_gave_more">Gave more</string>
+    <string name="action_paid_back">I paid back</string>
+    <string name="action_took_more">Took more</string>
+    <string name="action_gave_udhaar">Gave udhaar</string>
+    <string name="action_took_udhaar">Took udhaar</string>
+
+    <string name="auth_title">Hisaab Kitaab</string>
+    <string name="auth_tagline">Track cash, bank balances, daily spending, and udhaar — synced privately to your Google account.</string>
+    <string name="auth_feature_balances">Cash &amp; bank balances in one place</string>
+    <string name="auth_feature_udhaar">Clear udhaar list by person</string>
+    <string name="auth_feature_sync">Private cloud sync across devices</string>
+
+    <string name="home_start_title">Start here</string>
+    <string name="home_start_body">Add each place your money is kept, with what it holds today. After that, add entries as money moves.</string>
+    <string name="home_total_balance">Total balance</string>
+    <string name="home_cash_in_hand">Cash in hand</string>
+    <string name="home_in_banks">In banks</string>
+    <string name="home_will_get">You will get</string>
+    <string name="home_have_to_pay">You have to pay</string>
+    <string name="home_income">Income</string>
+    <string name="home_spent">Spent</string>
+    <string name="home_left">Left</string>
+    <string name="home_no_spending">No spending recorded this month yet.</string>
+    <string name="home_recent_entries">Recent entries</string>
+    <string name="home_no_entries_title">No entries yet</string>
+    <string name="home_no_entries_body">Tap Add entry when you spend, earn or lend money.</string>
+
+    <string name="entries_empty_title">Nothing here</string>
+    <string name="entries_empty_body">No entries match this month and filter.</string>
+    <string name="entries_prev_month">Previous month</string>
+    <string name="entries_next_month">Next month</string>
+    <string name="entries_filter_all">All entries</string>
+    <string name="entries_filter_expense">Expenses</string>
+    <string name="entries_filter_income">Income</string>
+    <string name="entries_filter_transfer">Transfers</string>
+    <string name="entries_filter_udhaar">Udhaar</string>
+
+    <string name="accounts_empty_title">No accounts yet</string>
+    <string name="accounts_empty_body">Add your cash and each bank account.</string>
+    <string name="account_kind_cash">Cash</string>
+    <string name="account_kind_bank">Bank</string>
+    <string name="account_kind_bank_long">Bank account</string>
+
+    <string name="udhaar_empty_title">No udhaar yet</string>
+    <string name="udhaar_empty_body">When you lend or borrow money, the person appears here with what is pending.</string>
+    <string name="udhaar_owes_you">owes you</string>
+    <string name="udhaar_you_owe">you owe</string>
+    <string name="udhaar_settled">Settled</string>
+    <string name="udhaar_history">History</string>
+
+    <string name="sheet_new_entry">New entry</string>
+    <string name="sheet_entry_details">Entry details</string>
+    <string name="sheet_new_account">New account</string>
+    <string name="sheet_edit_account">Edit account</string>
+    <string name="sheet_new_account_hint">Enter what it holds today. Later entries change it.</string>
+    <string name="sheet_settings">Settings</string>
+    <string name="settings_currency">Currency</string>
+    <string name="settings_sync_note">Your data is saved privately to your Google account and stays in sync on every device where you sign in.</string>
+
+    <string name="cd_settings">Settings and currency</string>
+    <string name="cd_add_entry">Add new entry</string>
+    <string name="cd_brand_logo">Hisaab Kitaab ledger emblem</string>
+    <string name="cd_export_pdf">Export PDF report</string>
+
+    <string name="sheet_export_pdf">PDF Report</string>
+    <string name="sheet_export_pdf_hint">Choose full ledger, monthly, or custom date range.</string>
+    <string name="report_scope_full">Full report</string>
+    <string name="report_scope_month">This month</string>
+    <string name="report_scope_custom">Custom dates</string>
+    <string name="report_from_date">From date</string>
+    <string name="report_to_date">To date</string>
+    <string name="report_include_sections">Include in PDF</string>
+    <string name="report_include_accounts">Account balances</string>
+    <string name="report_include_udhaar">Udhaar summary</string>
+    <string name="report_include_categories">Category breakdown</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_share_pdf">Share PDF</string>
+    <string name="action_export_pdf_report">Export PDF report</string>
+
+    <string name="action_add_person">Add person</string>
+    <string name="action_edit_number">Edit number</string>
+    <string name="action_save_person">Save person</string>
+    <string name="action_call">Call</string>
+    <string name="action_message">SMS</string>
+    <string name="sheet_add_person">Add person</string>
+    <string name="sheet_edit_person">Edit person details</string>
+    <string name="sheet_person_hint">Save a name and phone number for quick udhaar tracking.</string>
+    <string name="field_phone_optional">Phone number (optional)</string>
+    <string name="field_address_optional">Address (optional)</string>
+    <string name="field_person_role">Type</string>
+    <string name="udhaar_no_entries">No entries yet</string>
+    <string name="udhaar_search_hint">Search name, address or number</string>
+    <string name="udhaar_hide_totals">Hide totals</string>
+    <string name="udhaar_show_totals">Show totals</string>
+    <string name="udhaar_filter_sort">Filter and sort</string>
+    <string name="udhaar_total_credit">Total Credit</string>
+    <string name="udhaar_total_debit">Total Debit</string>
+    <string name="udhaar_collect">Collect</string>
+    <string name="udhaar_to_pay">Pay</string>
+    <string name="udhaar_settled_short">Settled</string>
+    <string name="udhaar_no_match_title">No matching person</string>
+    <string name="udhaar_no_match_body">Try another name, number, address, or filter.</string>
+    <string name="udhaar_filter_all_roles">All</string>
+    <string name="cd_call_person">Call person</string>
+    <string name="cd_back">Back</string>
+    <string name="person_search_entries">Search note, amount, or date</string>
+    <string name="person_receive_in">Receive (In)</string>
+    <string name="person_give_out">Give (Out)</string>
+    <string name="person_you_collect">You Collect</string>
+    <string name="person_you_pay">You Pay</string>
+    <string name="person_closing_bal">Closing Bal</string>
+    <string name="person_paid_tag">Paid</string>
+    <string name="person_received_tag">Received</string>
+    <string name="person_statement_pdf">Statement PDF</string>
+    <string name="person_filter_received">Received (Cr)</string>
+    <string name="person_filter_given">Given (Dr)</string>
+    <string name="person_reminder_msg">Message</string>
+    <string name="account_default_badge">DEFAULT</string>
+    <string name="account_set_default">Set as default account</string>
+    <string name="account_is_default">Default account for new entries</string>
+    <string name="cd_set_default_account">Set as default account</string>
+</resources>

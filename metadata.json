@@ -1,0 +1,6 @@
+{
+  "name": "Hisaab Kitaab",
+  "description": "A personal money ledger to track cash and bank balances, income, expenses, transfers, and udhaar (lent and borrowed) with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
