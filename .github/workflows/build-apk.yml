@@ -100,6 +100,38 @@ jobs:
 
           echo "Confirmed temporary debug keystore exists."
 
+      - name: Configure google-services.json
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          TARGET_FILE="app/google-services.json"
+
+          if [ -s "$TARGET_FILE" ] || [ -s "app/src/debug/google-services.json" ]; then
+            echo "Found existing google-services.json in repository."
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Writing ${TARGET_FILE} from GOOGLE_SERVICES_JSON secret..."
+            mkdir -p "$(dirname "$TARGET_FILE")"
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > "$TARGET_FILE"
+            if ! python3 -m json.tool "$TARGET_FILE" >/dev/null 2>&1; then
+              if ! printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > "$TARGET_FILE" 2>/dev/null; then
+                rm -f -- "$TARGET_FILE"
+                echo "::error::GOOGLE_SERVICES_JSON secret is neither valid JSON nor valid base64-encoded JSON."
+                exit 1
+              fi
+            fi
+            if [ ! -s "$TARGET_FILE" ] || ! python3 -m json.tool "$TARGET_FILE" >/dev/null 2>&1; then
+              rm -f -- "$TARGET_FILE"
+              echo "::error::GOOGLE_SERVICES_JSON secret is neither valid JSON nor valid base64-encoded JSON."
+              exit 1
+            fi
+            echo "Confirmed ${TARGET_FILE} is present and valid JSON."
+          else
+            echo "::error::google-services.json is missing and GOOGLE_SERVICES_JSON secret is not set. Add it under GitHub repo Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
       - name: Build debug APK
         shell: bash
         run: gradle :app:assembleDebug --stacktrace --no-daemon
