@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AccountKind
+import com.example.data.BankPaymentSpec
 import com.example.data.EntryType
 import com.example.data.LedgerAccount
 import com.example.data.LedgerEntry
@@ -440,6 +442,7 @@ fun AccountRowItem(
     isPrimary: Boolean = false,
     showDivider: Boolean,
     onSetPrimary: (() -> Unit)? = null,
+    onShowQr: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val ledgerColors = MaterialTheme.ledgerColors
@@ -500,6 +503,22 @@ fun AccountRowItem(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
+                    if (kind == AccountKind.BANK && account.hasPaymentDetails()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = BankPaymentSpec.forCurrency(currency).badgeLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     if (isPrimary) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -525,6 +544,19 @@ fun AccountRowItem(
                     color = if (balance < -0.0001) ledgerColors.moneyOut else MaterialTheme.colorScheme.onSurface,
                 ),
             )
+            if (onShowQr != null && account.hasPaymentDetails()) {
+                IconButton(
+                    onClick = onShowQr,
+                    modifier = Modifier.testTag("account_qr_button_${account.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = stringResource(R.string.cd_upi_qr_code),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+            }
             if (onSetPrimary != null) {
                 IconButton(
                     onClick = onSetPrimary,

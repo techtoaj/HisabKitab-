@@ -1,6 +1,9 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -51,9 +56,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -80,6 +90,7 @@ import com.example.ui.sheets.AccountFormSheetContent
 import com.example.ui.sheets.EntryDetailSheetContent
 import com.example.ui.sheets.ExportReportSheetContent
 import com.example.ui.sheets.NewEntrySheetContent
+import com.example.ui.sheets.NotesAndCalcSheetContent
 import com.example.ui.sheets.PersonDetailSheetContent
 import com.example.ui.sheets.PersonFormSheetContent
 import com.example.ui.sheets.SettingsSheetContent
@@ -175,12 +186,25 @@ private fun MainLedgerApp(
     }
 
     val currentCurrency = (uiState as? LedgerUiState.Success)?.data?.currency ?: "SAR"
+    val ledgerColors = MaterialTheme.ledgerColors
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        ledgerColors.bgWashTop,
+                        MaterialTheme.colorScheme.background,
+                        ledgerColors.bgWashBottom,
+                    ),
+                )
+            ),
+    ) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
@@ -230,6 +254,7 @@ private fun MainLedgerApp(
                             LedgerHeader(
                                 currency = currentCurrency,
                                 showExport = uiState is LedgerUiState.Success,
+                                onOpenNotesAndCalc = { viewModel.openNotesAndCalc(0) },
                                 onExportPdf = viewModel::openExportReport,
                                 onOpenSettings = viewModel::openSettings,
                             )
@@ -275,6 +300,8 @@ private fun MainLedgerApp(
                                         },
                                         onEntryClick = viewModel::openEntryDetail,
                                         onNotify = viewModel::notifyMessage,
+                                        isSaving = isSaving,
+                                        onSaveReminder = viewModel::saveCollectionReminder,
                                     )
                                 } else {
                                     when (activeTab) {
@@ -284,6 +311,7 @@ private fun MainLedgerApp(
                                             onOpenPeople = { viewModel.selectTab(LedgerTab.PEOPLE) },
                                             onOpenEntries = { viewModel.selectTab(LedgerTab.ENTRIES) },
                                             onEntryClick = viewModel::openEntryDetail,
+                                            onOpenNotesAndCalc = viewModel::openNotesAndCalc,
                                         )
                                         LedgerTab.ENTRIES -> EntriesScreen(
                                             data = state.data,
@@ -301,6 +329,7 @@ private fun MainLedgerApp(
                                             onSetPrimaryAccount = { acc ->
                                                 viewModel.setPrimaryAccount(acc.id, acc.name)
                                             },
+                                            onNotify = viewModel::notifyMessage,
                                         )
                                         LedgerTab.PEOPLE -> PeopleScreen(
                                             data = state.data,
@@ -339,6 +368,9 @@ private fun MainLedgerApp(
                         initialAmount = activeSheet.initialAmount,
                         isSaving = isSaving,
                         onDismiss = viewModel::closeSheet,
+                        onAddAccount = {
+                            viewModel.openNewAccount(com.example.data.AccountKind.CASH)
+                        },
                         onSave = viewModel::saveEntry,
                     )
                 }
@@ -401,6 +433,7 @@ private fun MainLedgerApp(
                             viewModel.closeSheet()
                             onSignOut()
                         },
+                        onNotify = viewModel::notifyMessage,
                         onDismiss = viewModel::closeSheet,
                     )
                 }
@@ -409,6 +442,18 @@ private fun MainLedgerApp(
                         data = successData,
                         initialMonth = selectedMonth,
                         userEmail = userEmail,
+                        onNotify = viewModel::notifyMessage,
+                        onDismiss = viewModel::closeSheet,
+                    )
+                }
+                is LedgerSheetState.NotesAndCalc -> if (successData != null) {
+                    NotesAndCalcSheetContent(
+                        notes = successData.notes,
+                        isSaving = isSaving,
+                        initialTab = activeSheet.initialTab,
+                        onSaveNote = viewModel::saveNote,
+                        onTogglePin = viewModel::toggleNotePin,
+                        onDeleteNote = viewModel::deleteNote,
                         onNotify = viewModel::notifyMessage,
                         onDismiss = viewModel::closeSheet,
                     )
@@ -423,6 +468,7 @@ private fun MainLedgerApp(
 private fun LedgerHeader(
     currency: String,
     showExport: Boolean,
+    onOpenNotesAndCalc: () -> Unit,
     onExportPdf: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -434,27 +480,68 @@ private fun LedgerHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 21.sp),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = stringResource(R.string.subtitle_synced).uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                color = ledgerColors.textMuted,
-            )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, ledgerColors.line),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = stringResource(R.string.cd_brand_logo),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .padding(3.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 20.sp),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.subtitle_synced).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = ledgerColors.textMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (showExport) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ledgerColors.line),
+                    border = BorderStroke(1.dp, ledgerColors.line),
+                ) {
+                    IconButton(
+                        onClick = onOpenNotesAndCalc,
+                        modifier = Modifier.testTag("header_notes_calc_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Calculate,
+                            contentDescription = stringResource(R.string.cd_open_notes_calc),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, ledgerColors.line),
                 ) {
                     IconButton(
                         onClick = onExportPdf,

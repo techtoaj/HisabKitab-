@@ -44,6 +44,9 @@ class LedgerRepository(
     private fun contactsCollection(userId: String) =
         db.collection("users").document(userId).collection("contacts")
 
+    private fun notesCollection(userId: String) =
+        db.collection("users").document(userId).collection("notes")
+
     private fun settingsDoc(userId: String) =
         db.collection("users").document(userId).collection("settings").document("preferences")
 
@@ -103,6 +106,30 @@ class LedgerRepository(
                 .map { snapshot ->
                     snapshot.toObjects(
                         LedgerContact::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == userId) {
+                        handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeNotes(userId: String): Flow<List<LedgerNote>> = flow {
+        val path = "users/$userId/notes"
+        emitAll(
+            notesCollection(userId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        LedgerNote::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                     )
                 }
@@ -195,8 +222,17 @@ class LedgerRepository(
         name: String,
         kind: AccountKind,
         opening: Double,
+        upiId: String? = null,
+        accountHolder: String? = null,
+        accountNumber: String? = null,
+        ifscCode: String? = null,
     ): Result<Unit> {
         val trimmedName = name.trim()
+        val cleanUpi = if (kind == AccountKind.BANK) upiId?.trim()?.takeIf { it.isNotEmpty() } else null
+        val cleanHolder = if (kind == AccountKind.BANK) accountHolder?.trim()?.takeIf { it.isNotEmpty() } else null
+        val cleanAccNo = if (kind == AccountKind.BANK) accountNumber?.trim()?.takeIf { it.isNotEmpty() } else null
+        val cleanIfsc = if (kind == AccountKind.BANK) ifscCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } else null
+
         val isCreate = accountId.isNullOrBlank()
         val op = if (isCreate) OperationType.CREATE else OperationType.UPDATE
         var path = "users/$userId/accounts"
@@ -208,26 +244,54 @@ class LedgerRepository(
             require(opening.isFinite() && opening in -LedgerConstants.MAX_AMOUNT..LedgerConstants.MAX_AMOUNT) {
                 "Enter a valid starting balance."
             }
+            if (cleanUpi != null) {
+                require(cleanUpi.length <= LedgerConstants.MAX_UPI_ID_LEN) {
+                    "UPI ID must be ${LedgerConstants.MAX_UPI_ID_LEN} characters or fewer."
+                }
+            }
+            if (cleanHolder != null) {
+                require(cleanHolder.length <= LedgerConstants.MAX_ACCOUNT_HOLDER_LEN) {
+                    "Account holder name must be ${LedgerConstants.MAX_ACCOUNT_HOLDER_LEN} characters or fewer."
+                }
+            }
+            if (cleanAccNo != null) {
+                require(cleanAccNo.length <= LedgerConstants.MAX_ACCOUNT_NUMBER_LEN) {
+                    "Account number must be ${LedgerConstants.MAX_ACCOUNT_NUMBER_LEN} characters or fewer."
+                }
+            }
+            if (cleanIfsc != null) {
+                require(cleanIfsc.length <= LedgerConstants.MAX_IFSC_LEN) {
+                    "IFSC / routing code must be ${LedgerConstants.MAX_IFSC_LEN} characters or fewer."
+                }
+            }
 
             if (isCreate) {
                 val docRef = accountsCollection(uid).document()
                 path = docRef.path
-                val payload = mapOf(
+                val payload = linkedMapOf<String, Any?>(
                     "userId" to uid,
                     "name" to trimmedName,
                     "kind" to kind.wireName,
                     "opening" to LedgerMath.round2(opening),
+                    "upiId" to cleanUpi,
+                    "accountHolder" to cleanHolder,
+                    "accountNumber" to cleanAccNo,
+                    "ifscCode" to cleanIfsc,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
-                )
+                ).filterValues { it != null }
                 docRef.set(payload).await()
             } else {
                 val docRef = accountsCollection(uid).document(accountId)
                 path = docRef.path
-                val updates = mapOf(
+                val updates = linkedMapOf<String, Any>(
                     "name" to trimmedName,
                     "kind" to kind.wireName,
                     "opening" to LedgerMath.round2(opening),
+                    "upiId" to (cleanUpi ?: FieldValue.delete()),
+                    "accountHolder" to (cleanHolder ?: FieldValue.delete()),
+                    "accountNumber" to (cleanAccNo ?: FieldValue.delete()),
+                    "ifscCode" to (cleanIfsc ?: FieldValue.delete()),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
                 docRef.update(updates).await()
@@ -322,6 +386,77 @@ class LedgerRepository(
                     }
                     updates["role"] = role.wireName
                 }
+                docRef.update(updates).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, op, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveCollectionReminder(
+        userId: String,
+        contactId: String?,
+        name: String,
+        phone: String?,
+        address: String?,
+        role: ContactRole,
+        reminderDate: String?,
+        reminderTime: String?,
+        reminderNote: String?,
+    ): Result<Unit> {
+        val trimmedName = name.trim().replace(Regex("\\s+"), " ")
+        val cleanDate = reminderDate?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanTime = reminderTime?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNote = reminderNote?.trim()?.takeIf { it.isNotEmpty() }?.take(LedgerConstants.MAX_REMINDER_NOTE_LEN)
+        val isCreate = contactId.isNullOrBlank()
+        val op = if (isCreate) OperationType.CREATE else OperationType.UPDATE
+        var path = "users/$userId/contacts"
+        return try {
+            val uid = requireMatchingUserId(userId)
+            require(trimmedName.isNotEmpty() && trimmedName.length <= LedgerConstants.MAX_PERSON_LEN) {
+                "Enter the person\u2019s name."
+            }
+            if (cleanDate != null) {
+                require(cleanDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
+                    "Pick a valid reminder date."
+                }
+            }
+            if (cleanTime != null) {
+                require(cleanTime.matches(Regex("^\\d{2}:\\d{2}$"))) {
+                    "Pick a valid reminder time."
+                }
+            }
+            val nameKey = trimmedName.lowercase()
+            if (isCreate) {
+                val docRef = contactsCollection(uid).document()
+                path = docRef.path
+                val payload = linkedMapOf<String, Any?>(
+                    "userId" to uid,
+                    "name" to trimmedName,
+                    "nameKey" to nameKey,
+                    "phone" to phone?.trim()?.takeIf { it.isNotEmpty() },
+                    "address" to address?.trim()?.takeIf { it.isNotEmpty() },
+                    "role" to role.wireName,
+                    "reminderDate" to cleanDate,
+                    "reminderTime" to if (cleanDate != null) cleanTime else null,
+                    "reminderNote" to if (cleanDate != null) cleanNote else null,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }
+                docRef.set(payload).await()
+            } else {
+                val docRef = contactsCollection(uid).document(contactId)
+                path = docRef.path
+                val updates = linkedMapOf<String, Any>(
+                    "reminderDate" to (cleanDate ?: FieldValue.delete()),
+                    "reminderTime" to (if (cleanDate != null && cleanTime != null) cleanTime else FieldValue.delete()),
+                    "reminderNote" to (if (cleanDate != null && cleanNote != null) cleanNote else FieldValue.delete()),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
                 docRef.update(updates).await()
             }
             Result.success(Unit)
@@ -490,6 +625,95 @@ class LedgerRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveNote(
+        userId: String,
+        noteId: String?,
+        title: String?,
+        body: String,
+        pinned: Boolean = false,
+    ): Result<Unit> {
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanBody = body.trim()
+        val isCreate = noteId.isNullOrBlank()
+        val op = if (isCreate) OperationType.CREATE else OperationType.UPDATE
+        var path = "users/$userId/notes"
+        return try {
+            val uid = requireMatchingUserId(userId)
+            require(cleanBody.isNotEmpty() && cleanBody.length <= LedgerConstants.MAX_SCRATCH_NOTE_LEN) {
+                "Note cannot be empty (max ${LedgerConstants.MAX_SCRATCH_NOTE_LEN} chars)."
+            }
+            if (cleanTitle != null) {
+                require(cleanTitle.length <= LedgerConstants.MAX_NOTE_TITLE_LEN) {
+                    "Title must be ${LedgerConstants.MAX_NOTE_TITLE_LEN} characters or fewer."
+                }
+            }
+            if (isCreate) {
+                val docRef = notesCollection(uid).document()
+                path = docRef.path
+                val payload = linkedMapOf<String, Any?>(
+                    "userId" to uid,
+                    "title" to cleanTitle,
+                    "body" to cleanBody,
+                    "pinned" to pinned,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }
+                docRef.set(payload).await()
+            } else {
+                val docRef = notesCollection(uid).document(noteId)
+                path = docRef.path
+                val updates = linkedMapOf<String, Any>(
+                    "title" to (cleanTitle ?: FieldValue.delete()),
+                    "body" to cleanBody,
+                    "pinned" to pinned,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                docRef.update(updates).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, op, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleNotePin(userId: String, noteId: String, pinned: Boolean): Result<Unit> {
+        val path = "users/$userId/notes/$noteId"
+        return try {
+            val uid = requireMatchingUserId(userId)
+            require(noteId.isNotBlank()) { "Note ID missing." }
+            notesCollection(uid).document(noteId).update(
+                mapOf(
+                    "pinned" to pinned,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNote(userId: String, noteId: String): Result<Unit> {
+        val path = "users/$userId/notes/$noteId"
+        return try {
+            val uid = requireMatchingUserId(userId)
+            require(noteId.isNotBlank()) { "Note ID missing." }
+            notesCollection(uid).document(noteId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

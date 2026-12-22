@@ -1,5 +1,7 @@
 package com.example.auth
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,13 +26,17 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,15 +47,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.ui.components.PrivacySupportDialog
 import com.example.ui.theme.ledgerColors
 
 @Composable
@@ -62,13 +72,22 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showPrivacySupport by remember { mutableStateOf(false) }
 
     val ledgerColors = MaterialTheme.ledgerColors
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        ledgerColors.bgWashTop,
+                        MaterialTheme.colorScheme.background,
+                        ledgerColors.bgWashBottom,
+                    ),
+                )
+            )
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center,
     ) {
@@ -92,18 +111,22 @@ fun AuthScreen(
                     )
                     .padding(24.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     Surface(
-                        color = ledgerColors.heroInk.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        shape = RoundedCornerShape(18.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        Image(
+                            painter = painterResource(id = R.drawable.app_logo),
                             contentDescription = stringResource(R.string.cd_brand_logo),
-                            tint = androidx.compose.ui.graphics.Color.Unspecified,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(64.dp)
-                                .padding(4.dp),
+                                .size(76.dp)
+                                .padding(6.dp),
                         )
                     }
 
@@ -112,12 +135,14 @@ fun AuthScreen(
                         style = MaterialTheme.typography.headlineMedium.copy(
                             color = ledgerColors.heroInk,
                         ),
+                        textAlign = TextAlign.Center,
                     )
                     Text(
                         text = stringResource(R.string.auth_tagline),
                         style = MaterialTheme.typography.bodyLarge.copy(
                             color = ledgerColors.heroMuted,
                         ),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -215,7 +240,86 @@ fun AuthScreen(
                     )
                 }
             }
+
+            OutlinedButton(
+                onClick = {
+                    errorMessage = null
+                    isLoading = true
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            isLoading = false
+                            onAuthSuccess()
+                        },
+                        onAuthError = { msg ->
+                            isLoading = false
+                            errorMessage = msg
+                        },
+                        scope = scope,
+                        onAuthCancelled = {
+                            isLoading = false
+                        },
+                        forceAccountChooser = true,
+                    )
+                },
+                enabled = !isLoading,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("google_new_account_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PersonAdd,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.action_new_google_account),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.auth_new_account_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ledgerColors.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            TextButton(
+                onClick = { showPrivacySupport = true },
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .height(48.dp)
+                    .testTag("auth_privacy_support_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PrivacyTip,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.action_privacy_support),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
+    }
+
+    if (showPrivacySupport) {
+        PrivacySupportDialog(
+            onDismiss = { showPrivacySupport = false },
+            onNotify = { msg -> errorMessage = msg },
+        )
     }
 }
 

@@ -11,6 +11,7 @@ import com.example.data.LedgerContact
 import com.example.data.LedgerEntry
 import com.example.data.LedgerFilter
 import com.example.data.LedgerMath
+import com.example.data.LedgerNote
 import com.example.data.LedgerRepository
 import com.example.data.LedgerTab
 import com.example.data.PersonSummary
@@ -37,6 +38,7 @@ data class LedgerData(
     val balances: Map<String, Double> = emptyMap(),
     val people: List<PersonSummary> = emptyList(),
     val sortedEntries: List<LedgerEntry> = emptyList(),
+    val notes: List<LedgerNote> = emptyList(),
 )
 
 sealed interface LedgerUiState {
@@ -73,6 +75,7 @@ sealed interface LedgerSheetState {
 
     data object Settings : LedgerSheetState
     data object ExportReport : LedgerSheetState
+    data class NotesAndCalc(val initialTab: Int = 0) : LedgerSheetState
 }
 
 class LedgerViewModel(
@@ -112,12 +115,17 @@ class LedgerViewModel(
         repository.observeEntries(currentUserId),
         repository.observeContacts(currentUserId),
         repository.observeSettings(currentUserId),
-    ) { accounts, entries, contacts, settings ->
+        repository.observeNotes(currentUserId),
+    ) { accounts, entries, contacts, settings, notes ->
         val balances = accounts.associate { acc ->
             acc.id to LedgerMath.balanceOf(acc, entries)
         }
         val people = LedgerMath.personSummaries(entries, contacts)
         val sorted = LedgerMath.sortEntriesDescending(entries)
+        val sortedNotes = notes.sortedWith(
+            compareByDescending<LedgerNote> { it.pinned }
+                .thenByDescending { (it.updatedAt ?: it.createdAt)?.toDate()?.time ?: 0L }
+        )
         val resolvedPrimaryId = settings.primaryAccountId?.takeIf { id -> accounts.any { it.id == id } }
             ?: accounts.firstOrNull { it.id == LedgerConstants.DEFAULT_ACCOUNT_ID }?.id
             ?: accounts.sortedWith(
@@ -139,6 +147,7 @@ class LedgerViewModel(
                 balances = balances,
                 people = people,
                 sortedEntries = sorted,
+                notes = sortedNotes,
             )
         ) as LedgerUiState
     }
@@ -230,6 +239,10 @@ class LedgerViewModel(
         _sheetState.value = LedgerSheetState.ExportReport
     }
 
+    fun openNotesAndCalc(initialTab: Int = 0) {
+        _sheetState.value = LedgerSheetState.NotesAndCalc(initialTab = initialTab)
+    }
+
     fun notifyMessage(message: String) {
         _toastMessages.tryEmit(message)
     }
@@ -243,6 +256,10 @@ class LedgerViewModel(
         name: String,
         kind: AccountKind,
         openingRaw: String,
+        upiId: String = "",
+        accountHolder: String = "",
+        accountNumber: String = "",
+        ifscCode: String = "",
         onValidationError: (String) -> Unit,
     ) {
         val trimmed = name.trim()
@@ -265,10 +282,48 @@ class LedgerViewModel(
             onValidationError("Enter a valid balance.")
             return
         }
+        val activeCurrency = (uiState.value as? LedgerUiState.Success)?.data?.currency ?: LedgerConstants.DEFAULT_CURRENCY
+        val paymentSpec = com.example.data.BankPaymentSpec.forCurrency(activeCurrency)
+        val cleanUpi = upiId.trim()
+        if (kind == AccountKind.BANK && cleanUpi.isNotEmpty()) {
+            if (cleanUpi.length > LedgerConstants.MAX_UPI_ID_LEN) {
+                onValidationError("${paymentSpec.shortInstantLabel()} must be ${LedgerConstants.MAX_UPI_ID_LEN} characters or fewer.")
+                return
+            }
+            if (paymentSpec.requiresAtInInstantId && (!cleanUpi.contains("@") || cleanUpi.contains(" "))) {
+                onValidationError("Enter a valid UPI ID (e.g. name@okaxis).")
+                return
+            }
+        }
+        val cleanHolder = accountHolder.trim()
+        if (kind == AccountKind.BANK && cleanHolder.length > LedgerConstants.MAX_ACCOUNT_HOLDER_LEN) {
+            onValidationError("Account holder name must be ${LedgerConstants.MAX_ACCOUNT_HOLDER_LEN} characters or fewer.")
+            return
+        }
+        val cleanAccNo = accountNumber.trim()
+        if (kind == AccountKind.BANK && cleanAccNo.length > LedgerConstants.MAX_ACCOUNT_NUMBER_LEN) {
+            onValidationError("Account number must be ${LedgerConstants.MAX_ACCOUNT_NUMBER_LEN} characters or fewer.")
+            return
+        }
+        val cleanIfsc = ifscCode.trim().uppercase()
+        if (kind == AccountKind.BANK && cleanIfsc.length > LedgerConstants.MAX_IFSC_LEN) {
+            onValidationError("IFSC / routing code must be ${LedgerConstants.MAX_IFSC_LEN} characters or fewer.")
+            return
+        }
 
         _isSaving.value = true
         viewModelScope.launch {
-            val result = repository.saveAccount(currentUserId, accountId, trimmed, kind, opening)
+            val result = repository.saveAccount(
+                userId = currentUserId,
+                accountId = accountId,
+                name = trimmed,
+                kind = kind,
+                opening = opening,
+                upiId = cleanUpi,
+                accountHolder = cleanHolder,
+                accountNumber = cleanAccNo,
+                ifscCode = cleanIfsc,
+            )
             _isSaving.value = false
             result.fold(
                 onSuccess = {
@@ -364,6 +419,66 @@ class LedgerViewModel(
                 },
                 onFailure = { err ->
                     onValidationError(err.localizedMessage ?: "Could not save person.")
+                },
+            )
+        }
+    }
+
+    fun saveCollectionReminder(
+        person: PersonSummary,
+        reminderDate: String?,
+        reminderTime: String?,
+        reminderNote: String?,
+        onComplete: (success: Boolean, errorMsg: String?) -> Unit,
+    ) {
+        val cleanDate = reminderDate?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanTime = reminderTime?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNote = reminderNote?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDate != null && !cleanDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
+            onComplete(false, "Pick a valid reminder date.")
+            return
+        }
+        if (cleanTime != null && !cleanTime.matches(Regex("^\\d{2}:\\d{2}$"))) {
+            onComplete(false, "Pick a valid reminder time.")
+            return
+        }
+        if (cleanNote != null && cleanNote.length > LedgerConstants.MAX_REMINDER_NOTE_LEN) {
+            onComplete(false, "Reminder note must be ${LedgerConstants.MAX_REMINDER_NOTE_LEN} characters or fewer.")
+            return
+        }
+
+        val existingContacts = (uiState.value as? LedgerUiState.Success)?.data?.contacts.orEmpty()
+        val resolvedId = person.contactId ?: existingContacts.firstOrNull {
+            it.nameKey.equals(person.key, ignoreCase = true) ||
+                it.name.equals(person.name, ignoreCase = true)
+        }?.id
+
+        _isSaving.value = true
+        viewModelScope.launch {
+            val result = repository.saveCollectionReminder(
+                userId = currentUserId,
+                contactId = resolvedId,
+                name = person.name,
+                phone = person.phone,
+                address = person.address,
+                role = person.role,
+                reminderDate = cleanDate,
+                reminderTime = cleanTime,
+                reminderNote = cleanNote,
+            )
+            _isSaving.value = false
+            result.fold(
+                onSuccess = {
+                    val toast = if (cleanDate == null) {
+                        "Reminder cleared"
+                    } else {
+                        "Payment reminder saved for ${person.name}"
+                    }
+                    _toastMessages.tryEmit(toast)
+                    onComplete(true, null)
+                },
+                onFailure = { err ->
+                    onComplete(false, err.localizedMessage ?: "Could not save reminder.")
                 },
             )
         }
@@ -489,6 +604,65 @@ class LedgerViewModel(
             result.fold(
                 onSuccess = { _toastMessages.tryEmit("$accountName set as default account") },
                 onFailure = { _toastMessages.tryEmit("Could not update default account") },
+            )
+        }
+    }
+
+    fun saveNote(
+        noteId: String?,
+        title: String,
+        body: String,
+        pinned: Boolean = false,
+        onComplete: (success: Boolean, errorMsg: String?) -> Unit = { _, _ -> },
+    ) {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) {
+            onComplete(false, "Write something in your note first.")
+            return
+        }
+        if (cleanBody.length > LedgerConstants.MAX_SCRATCH_NOTE_LEN) {
+            onComplete(false, "Note must be ${LedgerConstants.MAX_SCRATCH_NOTE_LEN} characters or fewer.")
+            return
+        }
+        if (cleanTitle.length > LedgerConstants.MAX_NOTE_TITLE_LEN) {
+            onComplete(false, "Title must be ${LedgerConstants.MAX_NOTE_TITLE_LEN} characters or fewer.")
+            return
+        }
+        _isSaving.value = true
+        viewModelScope.launch {
+            val result = repository.saveNote(
+                userId = currentUserId,
+                noteId = noteId,
+                title = cleanTitle.ifEmpty { null },
+                body = cleanBody,
+                pinned = pinned,
+            )
+            _isSaving.value = false
+            result.fold(
+                onSuccess = {
+                    _toastMessages.tryEmit("Note saved")
+                    onComplete(true, null)
+                },
+                onFailure = { err ->
+                    onComplete(false, err.localizedMessage ?: "Could not save note.")
+                },
+            )
+        }
+    }
+
+    fun toggleNotePin(note: LedgerNote) {
+        viewModelScope.launch {
+            repository.toggleNotePin(currentUserId, note.id, !note.pinned)
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch {
+            val result = repository.deleteNote(currentUserId, noteId)
+            result.fold(
+                onSuccess = { _toastMessages.tryEmit("Note deleted") },
+                onFailure = { _toastMessages.tryEmit("Could not delete note") },
             )
         }
     }

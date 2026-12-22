@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
@@ -31,10 +32,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,13 +71,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.example.R
+import com.example.data.AccountKind
 import com.example.data.EntryType
 import com.example.data.LedgerEntry
 import com.example.data.LedgerMath
 import com.example.data.PersonSummary
 import com.example.pdf.PersonStatementPdf
+import com.example.pdf.ReceiptShareHelper
+import com.example.pdf.UdhaarReceiptData
+import com.example.reminder.PaymentReminderHelper
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.PaymentReminderDialog
+import com.example.ui.components.ReceiptShareDialog
+import com.example.ui.components.UpiQrPaymentDialog
+import com.example.ui.components.WhatsAppLogoGlyph
 import com.example.ui.theme.MonoAmountStyle
+import com.example.ui.theme.WhatsAppBrandGreen
 import com.example.ui.theme.ledgerColors
 import com.example.viewmodel.LedgerData
 import kotlinx.coroutines.launch
@@ -111,6 +123,14 @@ fun PersonLedgerScreen(
     onQuickEntry: (type: EntryType, person: String, phone: String, amount: String) -> Unit,
     onEntryClick: (LedgerEntry) -> Unit,
     onNotify: (String) -> Unit,
+    isSaving: Boolean = false,
+    onSaveReminder: (
+        person: PersonSummary,
+        reminderDate: String?,
+        reminderTime: String?,
+        reminderNote: String?,
+        onComplete: (Boolean, String?) -> Unit,
+    ) -> Unit = { _, _, _, _, cb -> cb(false, "Unable to save reminder.") },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -132,6 +152,12 @@ fun PersonLedgerScreen(
     var filterName by rememberSaveable { mutableStateOf(PersonEntryFilter.ALL.name) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var isExportingPdf by remember { mutableStateOf(false) }
+    var activeReceipt by remember { mutableStateOf<Pair<UdhaarReceiptData, UdhaarReceiptData?>?>(null) }
+    var showUpiQr by remember { mutableStateOf(false) }
+    var showReminderDialog by remember { mutableStateOf(false) }
+    val upiBankAccounts = remember(data.accounts) {
+        data.accounts.filter { it.parsedKind() == AccountKind.BANK && it.hasPaymentDetails() }
+    }
 
     val entryFilter = remember(filterName) {
         PersonEntryFilter.entries.firstOrNull { it.name == filterName } ?: PersonEntryFilter.ALL
@@ -287,6 +313,25 @@ fun PersonLedgerScreen(
                     }
 
                     IconButton(
+                        onClick = { showReminderDialog = true },
+                        modifier = Modifier.testTag("person_ledger_reminder_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (person.hasReminder()) {
+                                Icons.Rounded.NotificationsActive
+                            } else {
+                                Icons.Outlined.NotificationAdd
+                            },
+                            contentDescription = stringResource(R.string.cd_set_reminder),
+                            tint = if (person.hasReminder()) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            },
+                        )
+                    }
+
+                    IconButton(
                         onClick = { onEditPerson(person) },
                         modifier = Modifier.testTag("person_ledger_edit_button"),
                     ) {
@@ -397,33 +442,44 @@ fun PersonLedgerScreen(
 
                     IconButton(
                         onClick = {
-                            if (phoneStr.isBlank()) {
-                                onNotify("Add a phone number first to send a reminder")
-                                onEditPerson(person)
-                                return@IconButton
-                            }
-                            val reminder = when {
-                                person.balance > 0.0001 ->
-                                    "Hi ${person.name}, your pending udhaar balance is ${LedgerMath.formatMoney(person.balance, data.currency)}."
-                                person.balance < -0.0001 ->
-                                    "Hi ${person.name}, I owe you ${LedgerMath.formatMoney(-person.balance, data.currency)}."
-                                else -> "Hi ${person.name}, your udhaar account is settled."
-                            }
-                            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phoneStr")).apply {
-                                putExtra("sms_body", reminder)
-                            }
-                            try {
-                                context.startActivity(smsIntent)
-                            } catch (_: Exception) {
+                            val summaryReceipt = ReceiptShareHelper.forPersonSummary(
+                                person = person,
+                                currency = data.currency,
+                            )
+                            val latestItem = chronologicalItems.lastOrNull()
+                            if (latestItem != null) {
+                                val entryReceipt = ReceiptShareHelper.forEntry(
+                                    entry = latestItem.entry,
+                                    personName = person.name,
+                                    personPhone = phoneStr,
+                                    currency = data.currency,
+                                    closingBalance = latestItem.closingBalance,
+                                    accountName = resolveAccount(latestItem.entry.accountId),
+                                )
+                                activeReceipt = entryReceipt to summaryReceipt
+                            } else {
+                                activeReceipt = summaryReceipt to null
                             }
                         },
-                        modifier = Modifier.testTag("person_ledger_sms_button"),
+                        modifier = Modifier.testTag("person_ledger_whatsapp_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Sms,
-                            contentDescription = stringResource(R.string.person_reminder_msg),
+                        WhatsAppLogoGlyph(
+                            modifier = Modifier.size(22.dp),
                             tint = MaterialTheme.colorScheme.onPrimary,
                         )
+                    }
+
+                    if (upiBankAccounts.isNotEmpty()) {
+                        IconButton(
+                            onClick = { showUpiQr = true },
+                            modifier = Modifier.testTag("person_ledger_upi_qr_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCode2,
+                                contentDescription = stringResource(R.string.cd_upi_qr_code),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
 
                     IconButton(
@@ -478,6 +534,90 @@ fun PersonLedgerScreen(
             }
         }
 
+        if (person.hasReminder() && person.reminderDate != null) {
+            val overdue = PaymentReminderHelper.isOverdue(person.reminderDate)
+            val dueToday = PaymentReminderHelper.isDueToday(person.reminderDate)
+            val bannerBg = when {
+                overdue -> ledgerColors.moneyOut.copy(alpha = 0.12f)
+                dueToday -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            }
+            val bannerTint = when {
+                overdue -> ledgerColors.moneyOut
+                dueToday -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            Surface(
+                onClick = { showReminderDialog = true },
+                color = bannerBg,
+                border = BorderStroke(1.dp, bannerTint.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("person_active_reminder_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = bannerTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = (if (overdue) "Overdue · " else "Reminder · ") +
+                                PaymentReminderHelper.formatFullLabel(person.reminderDate, person.reminderTime),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = bannerTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        person.reminderNote?.takeIf { it.isNotBlank() }?.let { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            val msg = PaymentReminderHelper.buildCollectionMessage(
+                                personName = person.name,
+                                balance = person.balance,
+                                currency = data.currency,
+                                reminderDate = person.reminderDate,
+                                note = person.reminderNote,
+                            )
+                            PaymentReminderHelper.sendWhatsAppReminder(
+                                context = context,
+                                phone = phoneStr,
+                                message = msg,
+                                currency = data.currency,
+                                onNotice = onNotify,
+                            )
+                        },
+                        modifier = Modifier.testTag("person_reminder_quick_whatsapp"),
+                    ) {
+                        WhatsAppLogoGlyph(
+                            modifier = Modifier.size(20.dp),
+                            tint = WhatsAppBrandGreen,
+                        )
+                    }
+                }
+            }
+        }
+
         // Scrollable Two-Sided Khata Timeline
         LazyColumn(
             modifier = Modifier
@@ -510,6 +650,17 @@ fun PersonLedgerScreen(
                             currency = data.currency,
                             accountName = resolveAccount(row.item.entry.accountId),
                             onClick = { onEntryClick(row.item.entry) },
+                            onReceiptClick = {
+                                val entryReceipt = ReceiptShareHelper.forEntry(
+                                    entry = row.item.entry,
+                                    personName = person.name,
+                                    personPhone = phoneStr,
+                                    currency = data.currency,
+                                    closingBalance = row.item.closingBalance,
+                                    accountName = resolveAccount(row.item.entry.accountId),
+                                )
+                                activeReceipt = entryReceipt to null
+                            },
                         )
                     }
                 }
@@ -682,6 +833,49 @@ fun PersonLedgerScreen(
             }
         }
     }
+
+    activeReceipt?.let { (primary, alternateSummary) ->
+        ReceiptShareDialog(
+            primaryReceipt = primary,
+            alternateSummaryReceipt = alternateSummary,
+            onDismiss = { activeReceipt = null },
+            onNotify = onNotify,
+            onRequestPhoneEdit = {
+                activeReceipt = null
+                onEditPerson(person)
+            },
+        )
+    }
+
+    if (showUpiQr && upiBankAccounts.isNotEmpty()) {
+        val prefillAmt = if (person.balance > 0.0001) {
+            LedgerMath.formatPlain(person.balance).replace(",", "")
+        } else {
+            ""
+        }
+        UpiQrPaymentDialog(
+            accounts = upiBankAccounts,
+            currency = data.currency,
+            initialAmount = prefillAmt,
+            initialNote = "Udhaar - ${person.name}",
+            targetPhone = phoneStr.ifBlank { null },
+            onDismiss = { showUpiQr = false },
+            onNotify = onNotify,
+        )
+    }
+
+    if (showReminderDialog) {
+        PaymentReminderDialog(
+            person = person,
+            currency = data.currency,
+            isSaving = isSaving,
+            onSaveReminder = { dateIso, timeHm, note, onDone ->
+                onSaveReminder(person, dateIso, timeHm, note, onDone)
+            },
+            onDismiss = { showReminderDialog = false },
+            onNotify = onNotify,
+        )
+    }
 }
 
 @Composable
@@ -758,6 +952,7 @@ private fun KhataEntryBubbleRow(
     currency: String,
     accountName: String,
     onClick: () -> Unit,
+    onReceiptClick: () -> Unit,
 ) {
     val ledgerColors = MaterialTheme.ledgerColors
     val entry = item.entry
@@ -805,14 +1000,21 @@ private fun KhataEntryBubbleRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = 6.dp),
                     )
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.sheet_entry_details),
-                        tint = ledgerColors.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    IconButton(
+                        onClick = onReceiptClick,
+                        modifier = Modifier.testTag("khata_entry_receipt_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ReceiptLong,
+                            contentDescription = stringResource(R.string.cd_send_receipt),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
 
                 Row(

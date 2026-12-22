@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
@@ -57,19 +59,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AccountKind
+import com.example.data.BankPaymentSpec
 import com.example.data.ContactRole
 import com.example.data.EntryType
 import com.example.data.LedgerAccount
 import com.example.data.LedgerConstants
 import com.example.data.LedgerEntry
 import com.example.data.LedgerMath
+import com.example.pdf.ReceiptShareHelper
+import com.example.pdf.UdhaarReceiptData
 import com.example.ui.components.EntryRowItem
 import com.example.ui.components.LedgerCard
+import com.example.ui.components.PrivacySupportDialog
+import com.example.ui.components.ReceiptShareDialog
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.UpiQrPaymentDialog
+import com.example.ui.components.WhatsAppLogoGlyph
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MonoAmountStyle
+import com.example.ui.theme.WhatsAppBrandGreen
 import com.example.ui.theme.ledgerColors
 import com.example.viewmodel.LedgerData
+import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
 @Composable
@@ -87,6 +98,7 @@ fun EntryDetailSheetContent(
     }
     var armedDelete by remember(entry.id) { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var showReceipt by remember { mutableStateOf<UdhaarReceiptData?>(null) }
 
     val rows = buildList {
         add("Type" to type.label)
@@ -154,6 +166,55 @@ fun EntryDetailSheetContent(
             )
         }
 
+        if (type.isUdhaar && !entry.person.isNullOrBlank()) {
+            Button(
+                onClick = {
+                    val personKey = entry.person.trim().lowercase()
+                    val personEntries = data.entries.filter {
+                        it.parsedType().isUdhaar && it.person?.trim()?.lowercase() == personKey
+                    }.sortedWith(
+                        compareBy<LedgerEntry> { it.date }
+                            .thenBy { it.createdAt?.seconds ?: 0L }
+                            .thenBy { it.createdAt?.nanoseconds ?: 0 }
+                    )
+                    var running = 0.0
+                    var closingForThis = 0.0
+                    for (e in personEntries) {
+                        val t = e.parsedType()
+                        val isCr = t == EntryType.GOT_BACK || t == EntryType.BORROWED
+                        running = LedgerMath.round2(if (isCr) running + e.amount else running - e.amount)
+                        if (e.id == entry.id) {
+                            closingForThis = running
+                            break
+                        }
+                    }
+                    val resolvedPhone = entry.personPhone?.takeIf { it.isNotBlank() }
+                        ?: data.people.firstOrNull { it.key == personKey }?.phone
+                    showReceipt = ReceiptShareHelper.forEntry(
+                        entry = entry,
+                        personName = entry.person.trim(),
+                        personPhone = resolvedPhone,
+                        currency = data.currency,
+                        closingBalance = closingForThis,
+                        accountName = accountName(entry.accountId),
+                    )
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = WhatsAppBrandGreen,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("entry_send_whatsapp_receipt_button"),
+            ) {
+                WhatsAppLogoGlyph(modifier = Modifier.size(19.dp), tint = Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.receipt_send_whatsapp))
+            }
+        }
+
         OutlinedButton(
             onClick = {
                 if (!armedDelete) {
@@ -180,6 +241,14 @@ fun EntryDetailSheetContent(
             )
         }
     }
+
+    showReceipt?.let { receipt ->
+        ReceiptShareDialog(
+            primaryReceipt = receipt,
+            onDismiss = { showReceipt = null },
+            onNotify = { msg -> errorText = msg },
+        )
+    }
 }
 
 @Composable
@@ -196,6 +265,10 @@ fun AccountFormSheetContent(
         name: String,
         kind: AccountKind,
         openingRaw: String,
+        upiId: String,
+        accountHolder: String,
+        accountNumber: String,
+        ifscCode: String,
         onValidationError: (String) -> Unit,
     ) -> Unit,
     onDelete: (accountId: String, onError: (String) -> Unit) -> Unit,
@@ -209,8 +282,14 @@ fun AccountFormSheetContent(
             if (existingAccount == null || raw == 0.0) "" else LedgerMath.formatPlain(raw).replace(",", "")
         )
     }
+    var upiId by remember(existingAccount) { mutableStateOf(existingAccount?.upiId.orEmpty()) }
+    var accountHolder by remember(existingAccount) { mutableStateOf(existingAccount?.accountHolder.orEmpty()) }
+    var accountNumber by remember(existingAccount) { mutableStateOf(existingAccount?.accountNumber.orEmpty()) }
+    var ifscCode by remember(existingAccount) { mutableStateOf(existingAccount?.ifscCode.orEmpty()) }
+    var showQrDialog by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var armedDelete by remember(existingAccount) { mutableStateOf(false) }
+    val paymentSpec = remember(currency) { BankPaymentSpec.forCurrency(currency) }
 
     Column(
         modifier = Modifier
@@ -294,6 +373,113 @@ fun AccountFormSheetContent(
                 .testTag("account_opening_input"),
         )
 
+        if (kind == AccountKind.BANK) {
+            HorizontalDivider(color = ledgerColors.line, thickness = 1.dp)
+
+            Text(
+                text = paymentSpec.sectionTitle,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            OutlinedTextField(
+                value = upiId,
+                onValueChange = {
+                    if (it.length <= LedgerConstants.MAX_UPI_ID_LEN) {
+                        upiId = it
+                        errorText = null
+                    }
+                },
+                label = { Text(paymentSpec.instantPayLabel) },
+                placeholder = { Text(paymentSpec.instantPayPlaceholder) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("upi_id_input"),
+            )
+
+            OutlinedTextField(
+                value = accountHolder,
+                onValueChange = {
+                    if (it.length <= LedgerConstants.MAX_ACCOUNT_HOLDER_LEN) {
+                        accountHolder = it
+                        errorText = null
+                    }
+                },
+                label = { Text(stringResource(R.string.field_account_holder)) },
+                placeholder = { Text("e.g. Rahul Sharma") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("account_holder_input"),
+            )
+
+            OutlinedTextField(
+                value = accountNumber,
+                onValueChange = {
+                    if (it.length <= LedgerConstants.MAX_ACCOUNT_NUMBER_LEN) {
+                        accountNumber = it
+                        errorText = null
+                    }
+                },
+                label = { Text(paymentSpec.accountNumberLabel) },
+                placeholder = { Text(paymentSpec.accountNumberPlaceholder) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("account_number_input"),
+            )
+
+            OutlinedTextField(
+                value = ifscCode,
+                onValueChange = {
+                    if (it.length <= LedgerConstants.MAX_IFSC_LEN) {
+                        ifscCode = it.uppercase()
+                        errorText = null
+                    }
+                },
+                label = { Text(paymentSpec.bankCodeLabel) },
+                placeholder = { Text(paymentSpec.bankCodePlaceholder) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ifsc_code_input"),
+            )
+
+            if (existingAccount != null && (upiId.isNotBlank() || accountNumber.isNotBlank() || ifscCode.isNotBlank())) {
+                OutlinedButton(
+                    onClick = { showQrDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("account_form_show_qr_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Show ${paymentSpec.qrTitle}")
+                }
+            }
+        }
+
         errorText?.let { err ->
             Text(
                 text = err,
@@ -304,7 +490,16 @@ fun AccountFormSheetContent(
 
         Button(
             onClick = {
-                onSave(existingAccount?.id, name, kind, opening) { msg -> errorText = msg }
+                onSave(
+                    existingAccount?.id,
+                    name,
+                    kind,
+                    opening,
+                    upiId,
+                    accountHolder,
+                    accountNumber,
+                    ifscCode,
+                ) { msg -> errorText = msg }
             },
             enabled = !isSaving,
             shape = RoundedCornerShape(12.dp),
@@ -402,6 +597,23 @@ fun AccountFormSheetContent(
             }
         }
     }
+
+    if (showQrDialog && existingAccount != null) {
+        val previewAccount = existingAccount.copy(
+            name = name.trim().ifBlank { existingAccount.name },
+            upiId = upiId.trim().ifBlank { null },
+            accountHolder = accountHolder.trim().ifBlank { null },
+            accountNumber = accountNumber.trim().ifBlank { null },
+            ifscCode = ifscCode.trim().uppercase().ifBlank { null },
+        )
+        UpiQrPaymentDialog(
+            accounts = listOf(previewAccount),
+            currency = currency,
+            initialAccountId = previewAccount.id,
+            onDismiss = { showQrDialog = false },
+            onNotify = { msg -> errorText = msg },
+        )
+    }
 }
 
 @Composable
@@ -428,6 +640,7 @@ fun PersonDetailSheetContent(
     val absAmt = abs(person.balance)
     val amtPrefill = if (absAmt > 0.0001) LedgerMath.formatPlain(absAmt).replace(",", "") else ""
     val phoneStr = person.phone.orEmpty()
+    var showPersonReceipt by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -593,6 +806,23 @@ fun PersonDetailSheetContent(
             }
         }
 
+        Button(
+            onClick = { showPersonReceipt = true },
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = WhatsAppBrandGreen,
+                contentColor = Color.White,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("person_whatsapp_receipt_button"),
+        ) {
+            WhatsAppLogoGlyph(modifier = Modifier.size(19.dp), tint = Color.White)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.receipt_send_whatsapp))
+        }
+
         Text(
             text = buildAnnotatedString {
                 when {
@@ -714,6 +944,21 @@ fun PersonDetailSheetContent(
                 }
             }
         }
+    }
+
+    if (showPersonReceipt) {
+        val summaryReceipt = remember(person, data.currency) {
+            ReceiptShareHelper.forPersonSummary(person = person, currency = data.currency)
+        }
+        ReceiptShareDialog(
+            primaryReceipt = summaryReceipt,
+            onDismiss = { showPersonReceipt = false },
+            onNotify = { },
+            onRequestPhoneEdit = {
+                showPersonReceipt = false
+                onEditPerson(person)
+            },
+        )
     }
 }
 
@@ -887,9 +1132,11 @@ fun SettingsSheetContent(
     onSelectCurrency: (String) -> Unit,
     onExportPdf: () -> Unit,
     onSignOut: () -> Unit,
+    onNotify: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val ledgerColors = MaterialTheme.ledgerColors
+    var showPrivacySupport by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -974,6 +1221,25 @@ fun SettingsSheetContent(
         }
 
         OutlinedButton(
+            onClick = { showPrivacySupport = true },
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("settings_privacy_support_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PrivacyTip,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.action_privacy_support))
+        }
+
+        OutlinedButton(
             onClick = onSignOut,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, ledgerColors.line),
@@ -990,5 +1256,12 @@ fun SettingsSheetContent(
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.action_sign_out))
         }
+    }
+
+    if (showPrivacySupport) {
+        PrivacySupportDialog(
+            onDismiss = { showPrivacySupport = false },
+            onNotify = onNotify,
+        )
     }
 }

@@ -39,6 +39,10 @@ service cloud.firestore {
              data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
              data.kind is string && data.kind in ['cash', 'bank'] &&
              data.opening is number && data.opening >= -1000000000 && data.opening <= 1000000000 &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() >= 1 && data.upiId.size() <= 80)) &&
+             (!('accountHolder' in data) || (data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 80)) &&
+             (!('accountNumber' in data) || (data.accountNumber is string && data.accountNumber.size() >= 1 && data.accountNumber.size() <= 34)) &&
+             (!('ifscCode' in data) || (data.ifscCode is string && data.ifscCode.size() >= 1 && data.ifscCode.size() <= 20)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -67,6 +71,18 @@ service cloud.firestore {
              (!('phone' in data) || (data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 25)) &&
              (!('address' in data) || (data.address is string && data.address.size() >= 1 && data.address.size() <= 120)) &&
              (!('role' in data) || (data.role is string && data.role in ['customer', 'supplier', 'other'])) &&
+             (!('reminderDate' in data) || (data.reminderDate is string && data.reminderDate.size() == 10 && data.reminderDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+             (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() == 5 && data.reminderTime.matches('^[0-9]{2}:[0-9]{2}$'))) &&
+             (!('reminderNote' in data) || (data.reminderNote is string && data.reminderNote.size() >= 1 && data.reminderNote.size() <= 120)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 80)) &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.pinned is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -87,7 +103,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(accountId) &&
                        incoming().keys().hasAll(['userId', 'name', 'kind', 'opening', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'kind', 'opening', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'kind', 'opening', 'upiId', 'accountHolder', 'accountNumber', 'ifscCode', 'createdAt', 'updatedAt']) &&
                        isValidAccount(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -95,7 +111,7 @@ service cloud.firestore {
                        isValidAccount(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'kind', 'opening', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'kind', 'opening', 'upiId', 'accountHolder', 'accountNumber', 'ifscCode', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(accountId);
     }
@@ -131,7 +147,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(contactId) &&
                        incoming().keys().hasAll(['userId', 'name', 'nameKey', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'nameKey', 'phone', 'address', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'nameKey', 'phone', 'address', 'role', 'reminderDate', 'reminderTime', 'reminderNote', 'createdAt', 'updatedAt']) &&
                        isValidContact(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -139,9 +155,29 @@ service cloud.firestore {
                        isValidContact(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameKey', 'phone', 'address', 'role', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameKey', 'phone', 'address', 'role', 'reminderDate', 'reminderTime', 'reminderNote', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(contactId);
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isOwner(userId) && isValidId(noteId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       incoming().keys().hasAll(['userId', 'body', 'pinned', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'body', 'pinned', 'createdAt', 'updatedAt']) &&
+                       isValidNote(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       isValidNote(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'pinned', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(noteId);
     }
 
     match /users/{userId}/settings/{settingsId} {

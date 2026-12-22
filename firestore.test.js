@@ -590,3 +590,238 @@ test("Udhaar contacts enforce ownership, phone bounds, and support personPhone o
       .delete()
   );
 });
+
+test("Bank accounts support optional UPI and payment details with bounds checking", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastDate(10000);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("accounts")
+      .doc("acc_upi_bank")
+      .set({
+        userId: ALICE_UID,
+        name: "HDFC Bank",
+        kind: "bank",
+        opening: 25000,
+        upiId: "rahul.sharma@okhdfcbank",
+        accountHolder: "Rahul Sharma",
+        accountNumber: "50100123456789",
+        ifscCode: "HDFC0001234",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("accounts")
+      .doc("acc_upi_bank")
+      .update({
+        upiId: "rahul@ybl",
+        ifscCode: "HDFC0009999",
+        updatedAt: pastDate(1000),
+      })
+  );
+
+  // Overlong IFSC rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("accounts")
+      .doc("acc_bad_ifsc")
+      .set({
+        userId: ALICE_UID,
+        name: "Bad Bank",
+        kind: "bank",
+        opening: 0,
+        ifscCode: "1234567890123456789012345",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Cross-user read of bank payment details rejected
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("accounts")
+      .doc("acc_upi_bank")
+      .get()
+  );
+});
+
+test("Udhaar contacts support optional payment collection reminders with format validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastDate(10000);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("contacts")
+      .doc("cnt_rem")
+      .set({
+        userId: ALICE_UID,
+        name: "Imran Khan",
+        nameKey: "imran khan",
+        phone: "+966 501234567",
+        reminderDate: "2026-12-28",
+        reminderTime: "10:30",
+        reminderNote: "Collect shop balance",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("contacts")
+      .doc("cnt_rem")
+      .update({
+        reminderDate: "2026-12-30",
+        reminderTime: "18:00",
+        updatedAt: pastDate(1000),
+      })
+  );
+
+  // Invalid date format rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("contacts")
+      .doc("cnt_bad_date")
+      .set({
+        userId: ALICE_UID,
+        name: "Bad Date",
+        nameKey: "bad date",
+        reminderDate: "28-12-2026",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Invalid time format rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("contacts")
+      .doc("cnt_bad_time")
+      .set({
+        userId: ALICE_UID,
+        name: "Bad Time",
+        nameKey: "bad time",
+        reminderDate: "2026-12-28",
+        reminderTime: "9:30",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Cross-user read rejected
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("contacts")
+      .doc("cnt_rem")
+      .get()
+  );
+});
+
+test("Rough notes enforce owner isolation, required body, and length bounds", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastDate(10000);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notes")
+      .doc("note_1")
+      .set({
+        userId: ALICE_UID,
+        title: "Shop Tally",
+        body: "250 + 180 + 90 = 520",
+        pinned: true,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notes")
+      .doc("note_1")
+      .update({
+        body: "250 + 180 + 90 + 80 = 600",
+        pinned: false,
+        updatedAt: pastDate(1000),
+      })
+  );
+
+  // Empty body rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notes")
+      .doc("note_empty")
+      .set({
+        userId: ALICE_UID,
+        body: "",
+        pinned: false,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Oversized body rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notes")
+      .doc("note_big")
+      .set({
+        userId: ALICE_UID,
+        body: "x".repeat(2005),
+        pinned: false,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Cross-user read & delete rejected
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notes").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notes").doc("note_1").delete()
+  );
+
+  // Owner list & delete succeed
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notes").get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notes").doc("note_1").delete()
+  );
+});
+
+

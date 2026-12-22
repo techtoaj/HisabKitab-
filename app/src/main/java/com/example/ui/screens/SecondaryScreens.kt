@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -27,7 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AccountKind
+import com.example.data.BankPaymentSpec
 import com.example.data.EntryType
 import com.example.data.LedgerAccount
 import com.example.data.LedgerEntry
@@ -47,6 +52,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.EntryRowItem
 import com.example.ui.components.LedgerCard
 import com.example.ui.components.StatTripleRow
+import com.example.ui.components.UpiQrPaymentDialog
 import com.example.ui.theme.MonoAmountStyle
 import com.example.ui.theme.ledgerColors
 import com.example.viewmodel.LedgerData
@@ -244,6 +250,7 @@ fun AccountsScreen(
     onAddAccount: (AccountKind) -> Unit,
     onAccountClick: (LedgerAccount) -> Unit,
     onSetPrimaryAccount: (LedgerAccount) -> Unit,
+    onNotify: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ledgerColors = MaterialTheme.ledgerColors
@@ -253,6 +260,12 @@ fun AccountsScreen(
     val primaryAccount = remember(data.accounts, data.primaryAccountId) {
         data.accounts.firstOrNull { it.id == data.primaryAccountId } ?: data.accounts.firstOrNull()
     }
+    val paymentAccounts = remember(data.accounts) {
+        data.accounts.filter { it.parsedKind() == AccountKind.BANK && it.hasPaymentDetails() }
+    }
+    val paymentSpec = remember(data.currency) { BankPaymentSpec.forCurrency(data.currency) }
+    var qrSelectedAccountId by remember { mutableStateOf<String?>(null) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -294,6 +307,34 @@ fun AccountsScreen(
             }
         }
 
+        if (paymentAccounts.isNotEmpty()) {
+            item(key = "upi_qr_banner") {
+                Button(
+                    onClick = {
+                        qrSelectedAccountId = paymentAccounts.firstOrNull { it.hasUpi() }?.id
+                            ?: paymentAccounts.first().id
+                        showQrDialog = true
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("accounts_show_upi_qr_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text("Show ${paymentSpec.qrTitle}")
+                }
+            }
+        }
+
         if (data.accounts.isEmpty()) {
             item(key = "accounts_empty") {
                 EmptyStateCard(
@@ -315,6 +356,14 @@ fun AccountsScreen(
                                 showDivider = index > 0,
                                 onSetPrimary = {
                                     if (!isPrimary) onSetPrimaryAccount(account)
+                                },
+                                onShowQr = if (account.hasPaymentDetails()) {
+                                    {
+                                        qrSelectedAccountId = account.id
+                                        showQrDialog = true
+                                    }
+                                } else {
+                                    null
                                 },
                                 onClick = { onAccountClick(account) },
                             )
@@ -355,6 +404,16 @@ fun AccountsScreen(
                 }
             }
         }
+    }
+
+    if (showQrDialog && paymentAccounts.isNotEmpty()) {
+        UpiQrPaymentDialog(
+            accounts = paymentAccounts,
+            currency = data.currency,
+            initialAccountId = qrSelectedAccountId,
+            onDismiss = { showQrDialog = false },
+            onNotify = onNotify,
+        )
     }
 }
 

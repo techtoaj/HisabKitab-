@@ -10,17 +10,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +56,7 @@ fun HomeScreen(
     onOpenPeople: () -> Unit,
     onOpenEntries: () -> Unit,
     onEntryClick: (LedgerEntry) -> Unit,
+    onOpenNotesAndCalc: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ledgerColors = MaterialTheme.ledgerColors
@@ -186,6 +194,37 @@ fun HomeScreen(
             }
         }
 
+        item(key = "notes_calc_tiles") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QuickToolTile(
+                    icon = Icons.Rounded.Calculate,
+                    title = stringResource(R.string.tab_calculator),
+                    subtitle = "Quick rough math",
+                    onClick = { onOpenNotesAndCalc(0) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_open_calc_tile"),
+                )
+                val noteSubtitle = when {
+                    data.notes.isEmpty() -> "Save bills & lists"
+                    data.notes.size == 1 -> "1 saved note"
+                    else -> "${data.notes.size} saved notes"
+                }
+                QuickToolTile(
+                    icon = Icons.Rounded.EditNote,
+                    title = stringResource(R.string.tab_rough_notes),
+                    subtitle = noteSubtitle,
+                    onClick = { onOpenNotesAndCalc(1) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_open_notes_tile"),
+                )
+            }
+        }
+
         item(key = "month_header") {
             SectionHeader(title = LedgerMath.formatMonthLabel(currentYm))
         }
@@ -293,6 +332,63 @@ private fun UdhaarSummaryTile(
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = ledgerColors.textMuted,
             )
+        }
+    }
+}
+
+@Composable
+private fun QuickToolTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ledgerColors = MaterialTheme.ledgerColors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, ledgerColors.line),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(7.dp)
+                        .size(20.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                    color = ledgerColors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

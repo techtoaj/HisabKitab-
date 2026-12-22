@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -69,6 +70,7 @@ import com.example.data.LedgerMath
 import com.example.data.PersonSummary
 import com.example.data.UdhaarBalanceFilter
 import com.example.data.UdhaarSort
+import com.example.reminder.PaymentReminderHelper
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LedgerCard
 import com.example.ui.theme.MonoAmountStyle
@@ -115,6 +117,7 @@ fun PeopleScreen(
                 UdhaarBalanceFilter.ALL -> true
                 UdhaarBalanceFilter.COLLECT -> person.balance > 0.0001
                 UdhaarBalanceFilter.PAY -> person.balance < -0.0001
+                UdhaarBalanceFilter.REMINDERS -> person.hasReminder()
                 UdhaarBalanceFilter.SETTLED -> abs(person.balance) <= 0.0001
             }
             if (!balanceOk) return@filter false
@@ -148,6 +151,18 @@ fun PeopleScreen(
     }
     val netCollect = remember(totalDebit, totalCredit) {
         LedgerMath.round2(totalDebit - totalCredit)
+    }
+
+    val reminderPeople = remember(data.people) {
+        data.people
+            .filter { it.hasReminder() }
+            .sortedWith(compareBy<PersonSummary> { it.reminderDate.orEmpty() }.thenBy { it.reminderTime.orEmpty() })
+    }
+    val overdueCount = remember(reminderPeople) {
+        reminderPeople.count { PaymentReminderHelper.isOverdue(it.reminderDate) }
+    }
+    val todayCount = remember(reminderPeople) {
+        reminderPeople.count { PaymentReminderHelper.isDueToday(it.reminderDate) }
     }
 
     val hasActiveFilter = balanceFilter != UdhaarBalanceFilter.ALL || sortOption != UdhaarSort.LATEST_ACTIVITY
@@ -332,6 +347,100 @@ fun PeopleScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (reminderPeople.isNotEmpty() && searchQuery.isBlank()) {
+                item(key = "collection_reminders_banner") {
+                    val hasUrgent = overdueCount > 0 || todayCount > 0
+                    val bannerColor = when {
+                        overdueCount > 0 -> ledgerColors.moneyOut.copy(alpha = 0.11f)
+                        todayCount > 0 -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.secondaryContainer
+                    }
+                    val bannerTint = when {
+                        overdueCount > 0 -> ledgerColors.moneyOut
+                        todayCount > 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                    val isFilteringReminders = balanceFilter == UdhaarBalanceFilter.REMINDERS
+                    Surface(
+                        onClick = {
+                            balanceFilterName = if (isFilteringReminders) {
+                                UdhaarBalanceFilter.ALL.name
+                            } else {
+                                UdhaarBalanceFilter.REMINDERS.name
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = bannerColor,
+                        border = BorderStroke(1.dp, bannerTint.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("udhaar_reminders_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(bannerTint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = bannerTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.reminders_due_title) + " (${reminderPeople.size})",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = bannerTint,
+                                )
+                                val subtitleText = when {
+                                    overdueCount > 0 -> "$overdueCount overdue" +
+                                        if (todayCount > 0) " · $todayCount due today" else ""
+                                    todayCount > 0 -> "$todayCount due today"
+                                    else -> "Next: ${reminderPeople.first().name} · " +
+                                        PaymentReminderHelper.formatShortBadge(
+                                            reminderPeople.first().reminderDate.orEmpty(),
+                                            reminderPeople.first().reminderTime,
+                                        )
+                                }
+                                Text(
+                                    text = subtitleText,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    color = if (hasUrgent) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                                    } else {
+                                        bannerTint.copy(alpha = 0.85f)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = if (isFilteringReminders) "Show all" else stringResource(R.string.reminders_view_all),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = bannerTint,
+                            )
+                        }
+                    }
+                }
+            }
+
             if (data.people.isEmpty()) {
                 item(key = "people_empty") {
                     EmptyStateCard(
@@ -668,16 +777,66 @@ private fun KhataPersonRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(
-                    text = person.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = person.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (person.hasReminder() && person.reminderDate != null) {
+                        val overdue = PaymentReminderHelper.isOverdue(person.reminderDate)
+                        val dueToday = PaymentReminderHelper.isDueToday(person.reminderDate)
+                        val chipBg = when {
+                            overdue -> ledgerColors.moneyOut.copy(alpha = 0.14f)
+                            dueToday -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.secondaryContainer
+                        }
+                        val chipTint = when {
+                            overdue -> ledgerColors.moneyOut
+                            dueToday -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = chipBg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = chipTint,
+                                    modifier = Modifier.size(10.dp),
+                                )
+                                Text(
+                                    text = PaymentReminderHelper.formatShortBadge(
+                                        person.reminderDate,
+                                        person.reminderTime,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = chipTint,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

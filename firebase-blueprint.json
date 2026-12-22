@@ -22,6 +22,22 @@
           "type": "number",
           "description": "Opening balance recorded when the account was created."
         },
+        "upiId": {
+          "type": "string",
+          "description": "Optional UPI VPA ID for bank accounts (1 to 80 chars, omitted when blank)."
+        },
+        "accountHolder": {
+          "type": "string",
+          "description": "Optional account holder name for bank payment sharing (1 to 80 chars, omitted when blank)."
+        },
+        "accountNumber": {
+          "type": "string",
+          "description": "Optional bank account number or IBAN (1 to 34 chars, omitted when blank)."
+        },
+        "ifscCode": {
+          "type": "string",
+          "description": "Optional IFSC, SWIFT, or routing code (1 to 20 chars, omitted when blank)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -124,6 +140,18 @@
           "enum": ["customer", "supplier", "other"],
           "description": "Optional contact group tag (customer, supplier, or other; defaults to customer)."
         },
+        "reminderDate": {
+          "type": "string",
+          "description": "Optional payment collection reminder date formatted as YYYY-MM-DD (omitted when cleared)."
+        },
+        "reminderTime": {
+          "type": "string",
+          "description": "Optional payment collection reminder time formatted as HH:mm in 24-hour format (omitted when cleared)."
+        },
+        "reminderNote": {
+          "type": "string",
+          "description": "Optional payment collection reminder note up to 120 chars (omitted when blank or cleared)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -167,6 +195,40 @@
         }
       },
       "required": ["userId", "currency", "createdAt", "updatedAt"]
+    },
+    "LedgerNote": {
+      "title": "LedgerNote",
+      "description": "A user-owned rough note or saved calculation scratchpad item.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Optional note heading (1 to 80 chars, omitted when blank)."
+        },
+        "body": {
+          "type": "string",
+          "description": "Note content or rough calculations (1 to 2000 chars)."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned at the top of the list."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["userId", "body", "pinned", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -181,6 +243,10 @@
     "/users/{userId}/contacts/{contactId}": {
       "schema": { "$ref": "#/entities/LedgerContact" },
       "description": "Saved udhaar contacts with optional phone numbers belonging to the authenticated user."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/LedgerNote" },
+      "description": "Rough notes and saved calculation scratchpads belonging to the authenticated user."
     },
     "/users/{userId}/settings/{settingsId}": {
       "schema": { "$ref": "#/entities/UserSettings" },

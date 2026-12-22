@@ -21,10 +21,20 @@ data class LedgerAccount(
     val name: String = "",
     val kind: String = AccountKind.CASH.wireName,
     val opening: Double = 0.0,
+    val upiId: String? = null,
+    val accountHolder: String? = null,
+    val accountNumber: String? = null,
+    val ifscCode: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     fun parsedKind(): AccountKind = AccountKind.fromWireName(kind)
+    fun hasUpi(): Boolean = !upiId.isNullOrBlank()
+    fun hasPaymentDetails(): Boolean =
+        !upiId.isNullOrBlank() ||
+            !accountHolder.isNullOrBlank() ||
+            !accountNumber.isNullOrBlank() ||
+            !ifscCode.isNullOrBlank()
 }
 
 @Keep
@@ -57,6 +67,9 @@ data class LedgerContact(
     val phone: String? = null,
     val address: String? = null,
     val role: String? = null,
+    val reminderDate: String? = null,
+    val reminderTime: String? = null,
+    val reminderNote: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
@@ -84,6 +97,7 @@ enum class UdhaarBalanceFilter(val label: String) {
     ALL("All"),
     COLLECT("To collect"),
     PAY("To pay"),
+    REMINDERS("Reminders"),
     SETTLED("Settled"),
 }
 
@@ -94,6 +108,18 @@ data class UserSettings(
     val userId: String = "",
     val currency: String = LedgerConstants.DEFAULT_CURRENCY,
     val primaryAccountId: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LedgerNote(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String? = null,
+    val body: String = "",
+    val pinned: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -213,7 +239,12 @@ data class PersonSummary(
     val lastDate: String,
     val lastTimestampMillis: Long = 0L,
     val entryCount: Int = 0,
-)
+    val reminderDate: String? = null,
+    val reminderTime: String? = null,
+    val reminderNote: String? = null,
+) {
+    fun hasReminder(): Boolean = !reminderDate.isNullOrBlank()
+}
 
 data class MonthStats(
     val income: Double,
@@ -229,10 +260,17 @@ object LedgerConstants {
     const val DEFAULT_ACCOUNT_NAME = "Cash"
     const val MAX_AMOUNT = 1_000_000_000.0
     const val MAX_ACCOUNT_NAME_LEN = 40
+    const val MAX_UPI_ID_LEN = 80
+    const val MAX_ACCOUNT_HOLDER_LEN = 80
+    const val MAX_ACCOUNT_NUMBER_LEN = 34
+    const val MAX_IFSC_LEN = 20
     const val MAX_PERSON_LEN = 80
     const val MAX_PHONE_LEN = 25
     const val MAX_ADDRESS_LEN = 120
     const val MAX_NOTE_LEN = 120
+    const val MAX_REMINDER_NOTE_LEN = 120
+    const val MAX_NOTE_TITLE_LEN = 80
+    const val MAX_SCRATCH_NOTE_LEN = 2000
 
     val CURRENCIES = listOf("SAR", "AED", "PKR", "INR", "USD", "GBP", "EUR")
     val EXPENSE_CATEGORIES = listOf(
@@ -297,6 +335,9 @@ object LedgerMath {
                 lastDate = "",
                 lastTimestampMillis = contactMillis,
                 entryCount = 0,
+                reminderDate = contact.reminderDate?.trim()?.takeIf { it.isNotEmpty() },
+                reminderTime = contact.reminderTime?.trim()?.takeIf { it.isNotEmpty() },
+                reminderNote = contact.reminderNote?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
         for (entry in entries) {
