@@ -100,7 +100,7 @@ object ReceiptShareHelper {
         val prev = LedgerMath.round2(
             if (isCredit) closingBalance - entry.amount else closingBalance + entry.amount
         )
-        val tsMillis = (entry.createdAt ?: entry.updatedAt)?.toDate()?.time ?: 0L
+        val tsMillis = entry.createdAt ?: entry.updatedAt ?: 0L
         val datePart = LedgerMath.formatKhataDate(entry.date).ifBlank { entry.date }
         val timePart = LedgerMath.formatTimeLabel(tsMillis)
         val dt = if (timePart.isNotEmpty()) "$datePart $timePart" else datePart

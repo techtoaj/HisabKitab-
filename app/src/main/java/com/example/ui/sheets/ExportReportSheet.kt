@@ -73,7 +73,6 @@ import kotlinx.coroutines.launch
 fun ExportReportSheetContent(
     data: LedgerData,
     initialMonth: String,
-    userEmail: String?,
     onNotify: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -97,7 +96,7 @@ fun ExportReportSheetContent(
 
     val config = remember(
         reportScope, reportMonth, fromDate, toDate, filter,
-        includeAccounts, includeUdhaar, includeCategories, userEmail,
+        includeAccounts, includeUdhaar, includeCategories,
     ) {
         val safeFrom = if (fromDate <= toDate) fromDate else toDate
         val safeTo = if (fromDate <= toDate) toDate else fromDate
@@ -110,7 +109,6 @@ fun ExportReportSheetContent(
             includeAccounts = includeAccounts,
             includeUdhaar = includeUdhaar,
             includeCategories = includeCategories,
-            userEmail = userEmail,
         )
     }
 

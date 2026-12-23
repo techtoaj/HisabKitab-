@@ -721,9 +721,9 @@ private fun RoughNotesTabContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 notes.forEach { note ->
                     val timeLabel = remember(note.updatedAt, note.createdAt) {
-                        val date = (note.updatedAt ?: note.createdAt)?.toDate()
-                        if (date != null) {
-                            SimpleDateFormat("d MMM · h:mm a", Locale.US).format(date)
+                        val millis = note.updatedAt ?: note.createdAt
+                        if (millis != null && millis > 0L) {
+                            SimpleDateFormat("d MMM · h:mm a", Locale.US).format(java.util.Date(millis))
                         } else {
                             ""
                         }

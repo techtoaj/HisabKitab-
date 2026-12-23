@@ -174,8 +174,8 @@ fun PersonLedgerScreen(
             entry.parsedType().isUdhaar && entry.person?.trim()?.lowercase() == personKey
         }.sortedWith(
             compareBy<LedgerEntry> { it.date }
-                .thenBy { it.createdAt?.seconds ?: 0L }
-                .thenBy { it.createdAt?.nanoseconds ?: 0 }
+                .thenBy { it.createdAt ?: 0L }
+                .thenBy { it.id }
         )
         var running = 0.0
         raw.map { entry ->
@@ -963,7 +963,7 @@ private fun KhataEntryBubbleRow(
         item.closingBalance > 0.0001 -> ledgerColors.moneyIn
         else -> ledgerColors.textMuted
     }
-    val timeMillis = (entry.createdAt ?: entry.updatedAt)?.toDate()?.time ?: 0L
+    val timeMillis = entry.createdAt ?: entry.updatedAt ?: 0L
     val timeLabel = LedgerMath.formatTimeLabel(timeMillis)
     val dateLabel = LedgerMath.formatKhataDate(entry.date).replace('/', '-')
     val titleText = entry.note?.takeIf { it.isNotBlank() } ?: type.label

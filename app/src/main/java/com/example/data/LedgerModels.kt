@@ -1,10 +1,7 @@
 package com.example.data
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -13,10 +10,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "accounts")
 data class LedgerAccount(
-    @DocumentId val id: String = "",
+    @PrimaryKey val id: String = "",
     val userId: String = "",
     val name: String = "",
     val kind: String = AccountKind.CASH.wireName,
@@ -25,8 +21,8 @@ data class LedgerAccount(
     val accountHolder: String? = null,
     val accountNumber: String? = null,
     val ifscCode: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
 ) {
     fun parsedKind(): AccountKind = AccountKind.fromWireName(kind)
     fun hasUpi(): Boolean = !upiId.isNullOrBlank()
@@ -37,10 +33,9 @@ data class LedgerAccount(
             !ifscCode.isNullOrBlank()
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "entries")
 data class LedgerEntry(
-    @DocumentId val id: String = "",
+    @PrimaryKey val id: String = "",
     val userId: String = "",
     val type: String = EntryType.EXPENSE.wireName,
     val amount: Double = 0.0,
@@ -51,16 +46,15 @@ data class LedgerEntry(
     val category: String? = null,
     val date: String = "",
     val note: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
 ) {
     fun parsedType(): EntryType = EntryType.fromWireName(type)
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "contacts")
 data class LedgerContact(
-    @DocumentId val id: String = "",
+    @PrimaryKey val id: String = "",
     val userId: String = "",
     val name: String = "",
     val nameKey: String = "",
@@ -70,8 +64,8 @@ data class LedgerContact(
     val reminderDate: String? = null,
     val reminderTime: String? = null,
     val reminderNote: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
 ) {
     fun parsedRole(): ContactRole = ContactRole.fromWireName(role)
 }
@@ -101,27 +95,25 @@ enum class UdhaarBalanceFilter(val label: String) {
     SETTLED("Settled"),
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "settings")
 data class UserSettings(
-    @DocumentId val id: String = "",
+    @PrimaryKey val id: String = "",
     val userId: String = "",
     val currency: String = LedgerConstants.DEFAULT_CURRENCY,
     val primaryAccountId: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "notes")
 data class LedgerNote(
-    @DocumentId val id: String = "",
+    @PrimaryKey val id: String = "",
     val userId: String = "",
     val title: String? = null,
     val body: String = "",
     val pinned: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
 )
 
 enum class AccountKind(val wireName: String, val label: String) {
@@ -255,6 +247,8 @@ data class MonthStats(
 }
 
 object LedgerConstants {
+    const val LOCAL_USER_ID = "local_device"
+    const val SETTINGS_ID = "preferences"
     const val DEFAULT_CURRENCY = "SAR"
     const val DEFAULT_ACCOUNT_ID = "default_cash"
     const val DEFAULT_ACCOUNT_NAME = "Cash"
@@ -321,7 +315,7 @@ object LedgerMath {
             val rawName = contact.name.trim()
             if (rawName.isEmpty()) continue
             val key = contact.nameKey.ifBlank { rawName.lowercase(Locale.ROOT) }
-            val contactMillis = (contact.updatedAt ?: contact.createdAt)?.toDate()?.time ?: 0L
+            val contactMillis = contact.updatedAt ?: contact.createdAt ?: 0L
             map[key] = PersonSummary(
                 key = key,
                 name = rawName,
@@ -350,7 +344,7 @@ object LedgerMath {
             val creditDelta = if (type == EntryType.GOT_BACK || type == EntryType.BORROWED) entry.amount else 0.0
             val debitDelta = if (type == EntryType.LENT || type == EntryType.PAID_BACK) entry.amount else 0.0
             val entryPhone = entry.personPhone?.trim()?.takeIf { it.isNotEmpty() }
-            val entryMillis = (entry.createdAt ?: entry.updatedAt)?.toDate()?.time ?: 0L
+            val entryMillis = entry.createdAt ?: entry.updatedAt ?: 0L
             if (prev == null) {
                 map[key] = PersonSummary(
                     key = key,
@@ -408,8 +402,8 @@ object LedgerMath {
     fun sortEntriesDescending(entries: List<LedgerEntry>): List<LedgerEntry> =
         entries.sortedWith(
             compareByDescending<LedgerEntry> { it.date }
-                .thenByDescending { it.createdAt?.seconds ?: 0L }
-                .thenByDescending { it.createdAt?.nanoseconds ?: 0 }
+                .thenByDescending { it.createdAt ?: 0L }
+                .thenByDescending { it.id }
         )
 
     fun monthStats(entries: List<LedgerEntry>, yearMonth: String): MonthStats {

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Hisaab Kitaab</string>
-    <string name="subtitle_synced">Synced to your account</string>
+    <string name="subtitle_synced">Offline · Saved on device</string>
     <string name="subtitle_personal">Personal ledger</string>
 
     <string name="nav_home">Home</string>
@@ -80,7 +80,7 @@
     <string name="sheet_new_account_hint">Enter what it holds today. Later entries change it.</string>
     <string name="sheet_settings">Settings</string>
     <string name="settings_currency">Currency</string>
-    <string name="settings_sync_note">Your data is saved privately to your Google account and stays in sync on every device where you sign in.</string>
+    <string name="settings_sync_note">All your data is saved privately on this device — no login or internet needed. Export PDF reports anytime for backup.</string>
 
     <string name="cd_settings">Settings and currency</string>
     <string name="cd_add_entry">Add new entry</string>
@@ -181,7 +181,7 @@
     <string name="action_qr_pay">QR Pay</string>
     <string name="action_privacy_support">Privacy Policy &amp; Support</string>
     <string name="privacy_support_title">Privacy &amp; Support</string>
-    <string name="privacy_support_subtitle">Your data stays private to your account</string>
+    <string name="privacy_support_subtitle">Your data stays private on this device</string>
     <string name="tab_privacy_policy">Privacy Policy</string>
     <string name="tab_help_support">Help &amp; Support</string>
     <string name="support_email">techtoaj.net@gmail.com</string>

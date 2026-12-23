@@ -219,13 +219,13 @@ fun PrivacySupportDialog(
                     if (activeTab == InfoTab.PRIVACY) {
                         PolicySectionCard(
                             icon = Icons.Rounded.VerifiedUser,
-                            title = "Private Google Sign-In",
-                            body = "Hisaab Kitaab uses Google Sign-In only to verify your identity and keep your ledger private. We never ask for passwords, OTPs, or unrelated device permissions.",
+                            title = "No Login Required",
+                            body = "Hisaab Kitaab works directly on your phone without sign-in, passwords, or OTPs. You stay in complete control of your ledger.",
                         )
                         PolicySectionCard(
                             icon = Icons.Rounded.Lock,
-                            title = "Your Financial & Contact Data",
-                            body = "Accounts, balances, optional UPI/bank details, transactions, and udhaar contacts you enter are stored privately under your own Google account in Cloud Firestore. Other users cannot view or modify your records.",
+                            title = "Stored Locally on Your Device",
+                            body = "Accounts, balances, optional bank/UPI details, transactions, udhaar contacts, reminders, and rough notes are saved privately inside your device's local database. No cloud account is required.",
                         )
                         PolicySectionCard(
                             icon = Icons.Rounded.CloudDone,
@@ -382,8 +382,8 @@ fun PrivacySupportDialog(
                             answer = "In Accounts, tap any Bank account, enter your UPI ID (and optional account number/IFSC), save, and tap the QR icon to display or share it.",
                         )
                         FaqCard(
-                            question = "Is my data backed up securely?",
-                            answer = "Yes. Your entries, accounts, and udhaar list sync automatically to your signed-in Google account across devices.",
+                            question = "Where is my data saved?",
+                            answer = "All entries, accounts, udhaar contacts, reminders, and rough notes are saved privately on this device. Export PDF reports anytime to keep a backup copy.",
                         )
 
                         Text(

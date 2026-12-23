@@ -15,7 +15,6 @@ import com.example.data.LedgerNote
 import com.example.data.LedgerRepository
 import com.example.data.LedgerTab
 import com.example.data.PersonSummary
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,7 +79,6 @@ sealed interface LedgerSheetState {
 
 class LedgerViewModel(
     private val repository: LedgerRepository,
-    private val currentUserId: String,
 ) : ViewModel() {
 
     private val _activeTab = MutableStateFlow(LedgerTab.HOME)
@@ -106,16 +104,16 @@ class LedgerViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureDefaultAccount(currentUserId)
+            repository.ensureDefaultAccount()
         }
     }
 
     val uiState: StateFlow<LedgerUiState> = combine(
-        repository.observeAccounts(currentUserId),
-        repository.observeEntries(currentUserId),
-        repository.observeContacts(currentUserId),
-        repository.observeSettings(currentUserId),
-        repository.observeNotes(currentUserId),
+        repository.observeAccounts(),
+        repository.observeEntries(),
+        repository.observeContacts(),
+        repository.observeSettings(),
+        repository.observeNotes(),
     ) { accounts, entries, contacts, settings, notes ->
         val balances = accounts.associate { acc ->
             acc.id to LedgerMath.balanceOf(acc, entries)
@@ -124,7 +122,7 @@ class LedgerViewModel(
         val sorted = LedgerMath.sortEntriesDescending(entries)
         val sortedNotes = notes.sortedWith(
             compareByDescending<LedgerNote> { it.pinned }
-                .thenByDescending { (it.updatedAt ?: it.createdAt)?.toDate()?.time ?: 0L }
+                .thenByDescending { it.updatedAt ?: it.createdAt ?: 0L }
         )
         val resolvedPrimaryId = settings.primaryAccountId?.takeIf { id -> accounts.any { it.id == id } }
             ?: accounts.firstOrNull { it.id == LedgerConstants.DEFAULT_ACCOUNT_ID }?.id
@@ -152,12 +150,8 @@ class LedgerViewModel(
         ) as LedgerUiState
     }
         .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            emit(LedgerUiState.Error(rootError.message ?: "Unable to sync your ledger."))
+            if (error is CancellationException) throw error
+            emit(LedgerUiState.Error(error.message ?: "Unable to load your ledger."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -314,7 +308,6 @@ class LedgerViewModel(
         _isSaving.value = true
         viewModelScope.launch {
             val result = repository.saveAccount(
-                userId = currentUserId,
                 accountId = accountId,
                 name = trimmed,
                 kind = kind,
@@ -346,7 +339,7 @@ class LedgerViewModel(
         }
         _isSaving.value = true
         viewModelScope.launch {
-            val result = repository.deleteAccount(currentUserId, accountId)
+            val result = repository.deleteAccount(accountId)
             _isSaving.value = false
             result.fold(
                 onSuccess = {
@@ -395,7 +388,6 @@ class LedgerViewModel(
         _isSaving.value = true
         viewModelScope.launch {
             val result = repository.upsertContact(
-                userId = currentUserId,
                 contactId = resolvedId,
                 name = cleanName,
                 phone = cleanPhone.ifEmpty { null },
@@ -456,7 +448,6 @@ class LedgerViewModel(
         _isSaving.value = true
         viewModelScope.launch {
             val result = repository.saveCollectionReminder(
-                userId = currentUserId,
                 contactId = resolvedId,
                 name = person.name,
                 phone = person.phone,
@@ -531,7 +522,6 @@ class LedgerViewModel(
         _isSaving.value = true
         viewModelScope.launch {
             val result = repository.addEntry(
-                userId = currentUserId,
                 type = type,
                 amount = amount,
                 accountId = accountId,
@@ -549,7 +539,6 @@ class LedgerViewModel(
                         it.name.equals(cleanPerson, ignoreCase = true)
                 }
                 repository.upsertContact(
-                    userId = currentUserId,
                     contactId = existingContact?.id,
                     name = cleanPerson,
                     phone = cleanPhone,
@@ -574,7 +563,7 @@ class LedgerViewModel(
     fun deleteEntry(entryId: String, onError: (String) -> Unit) {
         _isSaving.value = true
         viewModelScope.launch {
-            val result = repository.deleteEntry(currentUserId, entryId)
+            val result = repository.deleteEntry(entryId)
             _isSaving.value = false
             result.fold(
                 onSuccess = {
@@ -590,7 +579,7 @@ class LedgerViewModel(
 
     fun updateCurrency(currency: String) {
         viewModelScope.launch {
-            val result = repository.saveCurrency(currentUserId, currency)
+            val result = repository.saveCurrency(currency)
             result.fold(
                 onSuccess = { _toastMessages.tryEmit("Currency set to $currency") },
                 onFailure = { _toastMessages.tryEmit("Could not update currency") },
@@ -600,7 +589,7 @@ class LedgerViewModel(
 
     fun setPrimaryAccount(accountId: String, accountName: String) {
         viewModelScope.launch {
-            val result = repository.savePrimaryAccount(currentUserId, accountId)
+            val result = repository.savePrimaryAccount(accountId)
             result.fold(
                 onSuccess = { _toastMessages.tryEmit("$accountName set as default account") },
                 onFailure = { _toastMessages.tryEmit("Could not update default account") },
@@ -632,7 +621,6 @@ class LedgerViewModel(
         _isSaving.value = true
         viewModelScope.launch {
             val result = repository.saveNote(
-                userId = currentUserId,
                 noteId = noteId,
                 title = cleanTitle.ifEmpty { null },
                 body = cleanBody,
@@ -653,13 +641,13 @@ class LedgerViewModel(
 
     fun toggleNotePin(note: LedgerNote) {
         viewModelScope.launch {
-            repository.toggleNotePin(currentUserId, note.id, !note.pinned)
+            repository.toggleNotePin(note.id, !note.pinned)
         }
     }
 
     fun deleteNote(noteId: String) {
         viewModelScope.launch {
-            val result = repository.deleteNote(currentUserId, noteId)
+            val result = repository.deleteNote(noteId)
             result.fold(
                 onSuccess = { _toastMessages.tryEmit("Note deleted") },
                 onFailure = { _toastMessages.tryEmit("Could not delete note") },

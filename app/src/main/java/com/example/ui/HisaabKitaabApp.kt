@@ -51,32 +51,24 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
-import com.example.auth.AuthScreen
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.authStateFlow
-import com.example.auth.signOut
 import com.example.data.LedgerRepository
 import com.example.data.LedgerTab
 import com.example.ui.components.CurrencyPillButton
@@ -98,63 +90,22 @@ import com.example.ui.theme.ledgerColors
 import com.example.viewmodel.LedgerSheetState
 import com.example.viewmodel.LedgerUiState
 import com.example.viewmodel.LedgerViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-
-    LaunchedEffect(Unit) {
-        if (auth.currentUser == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {},
-                onUnauthenticated = {},
-                scope = scope,
-            )
-        }
-    }
-
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
-    } else {
-        key(user.uid) {
-            MainLedgerApp(
-                currentUserId = user.uid,
-                userEmail = user.email,
-                onSignOut = {
-                    signOut(credentialManager = credentialManager, scope = scope)
-                },
-            )
-        }
-    }
+fun AppNavigation() {
+    MainLedgerApp()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainLedgerApp(
-    currentUserId: String,
-    userEmail: String?,
-    onSignOut: () -> Unit,
-) {
+private fun MainLedgerApp() {
     val viewModel: LedgerViewModel = viewModel(
-        key = currentUserId,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
-                LedgerViewModel(LedgerRepository(db), currentUserId)
+                LedgerViewModel(LedgerRepository(app))
             }
         },
     )
@@ -277,7 +228,7 @@ private fun MainLedgerApp(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     EmptyStateCard(
-                                        title = "Sync issue",
+                                        title = "Storage issue",
                                         body = state.message,
                                     )
                                 }
@@ -426,13 +377,8 @@ private fun MainLedgerApp(
                 LedgerSheetState.Settings -> {
                     SettingsSheetContent(
                         currentCurrency = currentCurrency,
-                        userEmail = userEmail,
                         onSelectCurrency = viewModel::updateCurrency,
                         onExportPdf = viewModel::openExportReport,
-                        onSignOut = {
-                            viewModel.closeSheet()
-                            onSignOut()
-                        },
                         onNotify = viewModel::notifyMessage,
                         onDismiss = viewModel::closeSheet,
                     )
@@ -441,7 +387,6 @@ private fun MainLedgerApp(
                     ExportReportSheetContent(
                         data = successData,
                         initialMonth = selectedMonth,
-                        userEmail = userEmail,
                         onNotify = viewModel::notifyMessage,
                         onDismiss = viewModel::closeSheet,
                     )

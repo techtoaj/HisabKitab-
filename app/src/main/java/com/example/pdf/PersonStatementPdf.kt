@@ -52,8 +52,8 @@ object PersonStatementPdf {
         // Chronological order for accurate running closing balance
         val ordered = entries.sortedWith(
             compareBy<LedgerEntry> { it.date }
-                .thenBy { it.createdAt?.seconds ?: 0L }
-                .thenBy { it.createdAt?.nanoseconds ?: 0 }
+                .thenBy { it.createdAt ?: 0L }
+                .thenBy { it.id }
         )
 
         val doc = PdfDocument()

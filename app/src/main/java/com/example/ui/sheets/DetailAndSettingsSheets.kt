@@ -174,8 +174,8 @@ fun EntryDetailSheetContent(
                         it.parsedType().isUdhaar && it.person?.trim()?.lowercase() == personKey
                     }.sortedWith(
                         compareBy<LedgerEntry> { it.date }
-                            .thenBy { it.createdAt?.seconds ?: 0L }
-                            .thenBy { it.createdAt?.nanoseconds ?: 0 }
+                            .thenBy { it.createdAt ?: 0L }
+                            .thenBy { it.id }
                     )
                     var running = 0.0
                     var closingForThis = 0.0
@@ -1128,10 +1128,8 @@ fun PersonFormSheetContent(
 @Composable
 fun SettingsSheetContent(
     currentCurrency: String,
-    userEmail: String?,
     onSelectCurrency: (String) -> Unit,
     onExportPdf: () -> Unit,
-    onSignOut: () -> Unit,
     onNotify: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -1188,13 +1186,6 @@ fun SettingsSheetContent(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (!userEmail.isNullOrBlank()) {
-                    Text(
-                        text = userEmail,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
                 Text(
                     text = stringResource(R.string.settings_sync_note),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1237,24 +1228,6 @@ fun SettingsSheetContent(
             )
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.action_privacy_support))
-        }
-
-        OutlinedButton(
-            onClick = onSignOut,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, ledgerColors.line),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("sign_out_button"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.action_sign_out))
         }
     }
 
